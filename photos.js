@@ -1,0 +1,211 @@
+// ===== MOUSS — Beauté du Monde : PHOTOS =====
+// Photo de profil des pros, galerie de réalisations (12 max), modération admin.
+// Les photos sont réduites sur le téléphone avant l'envoi (rapide en 4G, peu de stockage).
+
+document.head.insertAdjacentHTML('beforeend', `<style>
+.avatar{width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid var(--or);flex:none;background:var(--noir3)}
+.avatar.grand{width:110px;height:110px}
+.avatarVide{display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;color:var(--or);font-size:1.4rem}
+.avatar.grand.avatarVide{font-size:2.6rem}
+.galerie{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.galerie figure{margin:0;position:relative;aspect-ratio:1;background:var(--noir3);overflow:hidden}
+.galerie img{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.galerie .suppr{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.75);color:#fff;border:none;width:30px;height:30px;font-size:.9rem;cursor:pointer}
+.boutonFichier{display:block;text-align:center;border:1px dashed var(--or);color:var(--or);padding:14px;margin:10px 0;cursor:pointer;text-transform:none;letter-spacing:0;opacity:1;font-size:.95rem}
+.boutonFichier input{display:none}
+.visionneuse{position:fixed;inset:0;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center;z-index:999;padding:16px}
+.visionneuse img{max-width:100%;max-height:100%;object-fit:contain}
+.visionneuse button{position:absolute;top:14px;right:14px;background:none;border:1px solid var(--or);color:var(--or);width:44px;height:44px;font-size:1.2rem}
+</style>`);
+
+const PHOTOS_MAX = 12;
+
+// ---------- Outils ----------
+function reduirePhoto(fichier, cote) {
+  return new Promise((ok, ko) => {
+    if (!fichier || !/^image\//.test(fichier.type)) return ko(new Error('Choisis une image (photo).'));
+    const img = new Image();
+    const url = URL.createObjectURL(fichier);
+    img.onload = () => {
+      const r = Math.min(1, cote / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Photo illisible. Essaie une autre image.')); };
+    img.src = url;
+  });
+}
+
+async function envoyerPhoto(fichier, cote, dossier) {
+  const blob = await reduirePhoto(fichier, cote);
+  const chemin = `${etat.profil.id}/${dossier}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+  const { error } = await db.storage.from('photos').upload(chemin, blob, { contentType: 'image/jpeg' });
+  if (error) throw error;
+  return { chemin, url: db.storage.from('photos').getPublicUrl(chemin).data.publicUrl };
+}
+
+function cheminDepuisUrl(url) {
+  const i = (url || '').indexOf('/photos/');
+  return i < 0 ? null : decodeURIComponent(url.slice(i + 8).split('?')[0]);
+}
+
+function avatarHtml(url, nom, grand) {
+  const cls = 'avatar' + (grand ? ' grand' : '');
+  if (url) return `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy">`;
+  return `<div class="${cls} avatarVide">${esc(((nom || 'M').trim()[0] || 'M').toUpperCase())}</div>`;
+}
+
+function galerieHtml(photos, suppression) {
+  if (!photos || !photos.length) return '';
+  return `<div class="galerie">${photos.map(p => `
+    <figure>
+      <img src="${esc(p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
+      ${suppression ? `<button class="suppr" title="Supprimer" onclick="${suppression}(${p.id}, '${esc(p.chemin)}')">✕</button>` : ''}
+    </figure>`).join('')}</div>`;
+}
+
+function voirPhoto(url) {
+  const d = document.createElement('div');
+  d.className = 'visionneuse';
+  d.innerHTML = `<img src="${esc(url)}" alt=""><button aria-label="Fermer">✕</button>`;
+  d.onclick = () => d.remove();
+  document.body.appendChild(d);
+}
+
+// ---------- ESPACE PRO : mes photos ----------
+async function proPhotos() {
+  chargement();
+  const { data, error } = await db.from('galerie').select('*').eq('pro_id', etat.profil.id).order('created_at', { ascending: false });
+  if (error) return erreurEcran(error);
+  const p = etat.profil;
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="proPlanning()">← Planning</button>
+    <h2>Mes photos</h2>
+
+    <div class="jour">Photo de profil</div>
+    <div style="display:flex;gap:16px;align-items:center">
+      ${avatarHtml(p.photo_url, p.nom, true)}
+      <div style="flex:1">
+        <p class="doux" style="font-size:.85rem">Une photo nette de ton visage, souriante, en bonne lumière. Les clientes la voient quand elles choisissent leur coiffeur.</p>
+        ${p.photo_url ? `<button class="lien" style="color:var(--rouge);margin:6px 0 0" onclick="proRetirerAvatar()">Retirer ma photo</button>` : ''}
+      </div>
+    </div>
+    <label class="boutonFichier">📷 ${p.photo_url ? 'Changer ma photo de profil' : 'Ajouter ma photo de profil'}
+      <input type="file" accept="image/*" onchange="proChangerAvatar(this)">
+    </label>
+    <div class="msg" id="msgAvatar"></div>
+
+    <div class="jour">Mes réalisations (${data.length}/${PHOTOS_MAX})</div>
+    <p class="doux" style="font-size:.85rem">Montre tes plus belles coiffures, poses d'ongles ou de cils. Uniquement ton propre travail, avec l'accord de tes clientes si leur visage se voit.</p>
+    ${data.length < PHOTOS_MAX ? `
+      <label class="boutonFichier">＋ Ajouter des photos (${PHOTOS_MAX - data.length} restantes)
+        <input type="file" accept="image/*" multiple onchange="proAjouterPhotos(this, ${PHOTOS_MAX - data.length})">
+      </label>` : '<p class="doux">Galerie complète : supprime une photo pour en ajouter une autre.</p>'}
+    <div class="msg" id="msgGal"></div>
+    ${galerieHtml(data, 'proSupprimerPhoto') || '<p class="doux">Aucune photo pour le moment.</p>'}`);
+}
+
+async function proChangerAvatar(input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  message('msgAvatar', 'Envoi de la photo…', true);
+  try {
+    const ancien = cheminDepuisUrl(etat.profil.photo_url);
+    const { url } = await envoyerPhoto(f, 500, 'profil');
+    const { data, error } = await db.from('profiles').update({ photo_url: url }).eq('id', etat.profil.id).select().single();
+    if (error) throw error;
+    etat.profil = data;
+    if (ancien) db.storage.from('photos').remove([ancien]);
+    proPhotos();
+  } catch (e) {
+    message('msgAvatar', traduire(e));
+  }
+}
+
+async function proRetirerAvatar() {
+  if (!confirm('Retirer ta photo de profil ?')) return;
+  const ancien = cheminDepuisUrl(etat.profil.photo_url);
+  const { data, error } = await db.from('profiles').update({ photo_url: null }).eq('id', etat.profil.id).select().single();
+  if (error) return message('msgAvatar', traduire(error));
+  etat.profil = data;
+  if (ancien) db.storage.from('photos').remove([ancien]);
+  proPhotos();
+}
+
+async function proAjouterPhotos(input, restantes) {
+  const fichiers = [...(input.files || [])].slice(0, restantes);
+  if (!fichiers.length) return;
+  let n = 0;
+  for (const f of fichiers) {
+    message('msgGal', `Envoi de la photo ${n + 1} sur ${fichiers.length}…`, true);
+    try {
+      const { chemin, url } = await envoyerPhoto(f, 1200, 'galerie');
+      const { error } = await db.from('galerie').insert({ pro_id: etat.profil.id, chemin, url });
+      if (error) { db.storage.from('photos').remove([chemin]); throw error; }
+      n++;
+    } catch (e) {
+      message('msgGal', traduire(e));
+      if (n) setTimeout(proPhotos, 1500);
+      return;
+    }
+  }
+  proPhotos();
+}
+
+async function proSupprimerPhoto(id, chemin) {
+  if (!confirm('Supprimer cette photo ?')) return;
+  const { error } = await db.from('galerie').delete().eq('id', id);
+  if (error) return message('msgGal', traduire(error));
+  db.storage.from('photos').remove([chemin]);
+  proPhotos();
+}
+
+// ---------- ADMIN : modération des photos ----------
+async function admPhotos() {
+  chargement();
+  const [gal, profils] = await Promise.all([
+    db.from('galerie').select('id, chemin, url, created_at, pro:profiles!galerie_pro_id_fkey(nom)').order('created_at', { ascending: false }).limit(60),
+    db.from('profiles').select('id, nom, photo_url').not('photo_url', 'is', null).order('created_at', { ascending: false }).limit(60)
+  ]);
+  if (gal.error) return erreurEcran(gal.error);
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
+    <h2>Photos</h2>
+    <p class="doux" style="font-size:.85rem;margin-bottom:10px">Retire toute photo inappropriée, volée ou sans rapport avec la beauté. Touche une photo pour l'agrandir.</p>
+
+    <div class="jour">Photos de profil</div>
+    ${(profils.data || []).map(p => `
+      <div class="ligne">
+        <img class="avatar" src="${esc(p.photo_url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.photo_url)}')">
+        <span class="nom">${esc(p.nom || '—')}</span>
+        <button class="lien" style="margin:0;color:var(--rouge)" onclick="admRetirerAvatar('${p.id}')">Retirer</button>
+      </div>`).join('') || '<p class="doux">Aucune photo de profil.</p>'}
+
+    <div class="jour">Réalisations récentes</div>
+    ${(gal.data || []).length ? `<div class="galerie">${gal.data.map(p => `
+      <figure>
+        <img src="${esc(p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
+        <button class="suppr" title="Supprimer" onclick="admSupprimerPhoto(${p.id}, '${esc(p.chemin)}')">✕</button>
+        <figcaption class="doux" style="font-size:.65rem;position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.7);padding:2px 4px">${esc(p.pro && p.pro.nom || '')}</figcaption>
+      </figure>`).join('')}</div>` : '<p class="doux">Aucune réalisation pour le moment.</p>'}
+    <div class="msg" id="msgPh"></div>`);
+}
+
+async function admRetirerAvatar(id) {
+  if (!confirm('Retirer cette photo de profil ?')) return;
+  const { error } = await db.rpc('retirer_photo_profil', { p_user: id });
+  if (error) return message('msgPh', traduire(error));
+  admPhotos();
+}
+
+async function admSupprimerPhoto(id, chemin) {
+  if (!confirm('Supprimer cette photo de la galerie du pro ?')) return;
+  const { error } = await db.from('galerie').delete().eq('id', id);
+  if (error) return message('msgPh', traduire(error));
+  db.storage.from('photos').remove([chemin]);
+  admPhotos();
+}
