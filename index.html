@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Mouss — Beauté du Monde</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mouss">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--noir:#111;--noir2:#1b1b1b;--noir3:#252525;--or:#C9A44C;--creme:#F5EFE6;--gris:#888;--rouge:#e57373;--vert:#81c784;--orange:#ffb74d}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:'Inter',sans-serif;background:var(--noir);color:var(--creme);min-height:100vh;padding-bottom:84px}
+.app{max-width:520px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid rgba(201,164,76,.2);position:sticky;top:0;background:var(--noir);z-index:10}
+.logo{font-family:'Playfair Display',serif;font-size:1.4rem;letter-spacing:5px;color:var(--or);line-height:1}
+.slogan{font-size:.6rem;letter-spacing:3px;text-transform:uppercase;opacity:.7;margin-top:3px}
+#btnSortie{background:none;border:1px solid #333;color:var(--gris);padding:6px 12px;font-size:.75rem;cursor:pointer;font-family:inherit;display:none}
+#horsLigne{display:none;background:var(--rouge);color:#111;text-align:center;padding:8px;font-size:.85rem}
+main{padding:24px 20px}
+h1{font-family:'Playfair Display',serif;color:var(--or);font-size:2.6rem;letter-spacing:8px;text-align:center}
+h2{font-family:'Playfair Display',serif;color:var(--or);font-size:1.5rem;margin-bottom:16px}
+h3{font-family:'Playfair Display',serif;font-size:1.1rem}
+p.doux{opacity:.75;font-weight:300;line-height:1.6}
+.centre{text-align:center}
+.onglets{display:flex;margin:24px 0 8px;border-bottom:1px solid #333}
+.onglets button{flex:1;background:none;border:none;color:var(--gris);padding:12px;font-family:inherit;font-size:.9rem;cursor:pointer;border-bottom:2px solid transparent}
+.onglets button.actif{color:var(--or);border-color:var(--or)}
+label{display:block;font-size:.75rem;letter-spacing:1px;text-transform:uppercase;opacity:.7;margin:16px 0 6px}
+input,textarea,select{width:100%;padding:13px;background:var(--noir2);border:1px solid #333;color:var(--creme);font-family:inherit;font-size:1rem;border-radius:0}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--or)}
+.btn{display:block;width:100%;padding:15px;margin-top:20px;background:var(--or);color:var(--noir);border:none;font-weight:600;letter-spacing:2px;text-transform:uppercase;font-size:.8rem;cursor:pointer;font-family:inherit}
+.btn.contour{background:none;border:1px solid var(--or);color:var(--or)}
+.btn:disabled{opacity:.5}
+.lien{background:none;border:none;color:var(--or);font-family:inherit;font-size:.85rem;cursor:pointer;margin-top:16px;text-decoration:underline}
+.msg{margin-top:14px;font-size:.9rem;min-height:1.2em}
+.msg.err{color:var(--rouge)}
+.msg.ok{color:var(--vert)}
+.carte{background:var(--noir2);padding:16px;margin-bottom:12px;border-left:3px solid var(--or)}
+.badge{display:inline-block;font-size:.7rem;padding:3px 8px;border:1px solid var(--or);color:var(--or);text-transform:uppercase;letter-spacing:1px}
+.chargement{text-align:center;opacity:.6;padding:60px 0}
+.ligne{display:flex;align-items:center;gap:10px;background:var(--noir2);padding:12px;margin-bottom:8px}
+.ligne input[type=checkbox]{width:22px;height:22px;accent-color:var(--or);flex:none}
+.ligne .nom{flex:1;font-size:.95rem}
+.ligne input[type=time],.ligne input[type=number]{width:88px;padding:8px;flex:none}
+.actions{display:flex;gap:8px;margin-top:12px}
+.actions .btn{margin-top:0;padding:11px;font-size:.7rem}
+.jour{font-family:'Playfair Display',serif;color:var(--or);margin:22px 0 10px;text-transform:capitalize}
+.statut-en_attente{color:var(--orange)}
+.statut-confirmee{color:var(--vert)}
+.statut-annulee{color:var(--rouge)}
+.statut-terminee{color:var(--gris)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--noir2);border-top:1px solid rgba(201,164,76,.2);display:none;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav .in{display:flex;width:100%;max-width:520px}
+nav button{flex:1;background:none;border:none;color:var(--gris);padding:10px 0 12px;font-size:.7rem;cursor:pointer;font-family:inherit}
+nav button span{display:block;font-size:1.25rem;margin-bottom:2px}
+nav button.actif{color:var(--or)}
+</style>
+</head>
+<body>
+<div id="horsLigne">Pas de connexion Internet : réservations et messages indisponibles.</div>
+<div class="app">
+  <header>
+    <div><div class="logo">MOUSS</div><div class="slogan">Beauté du Monde</div></div>
+    <button id="btnSortie" onclick="deconnexion()">Déconnexion</button>
+  </header>
+  <main id="vue"><div class="chargement">Chargement…</div></main>
+</div>
+<nav id="nav"><div class="in" id="navIn"></div></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="pro.js"></script>
+<script src="client.js"></script>
+<script src="messages.js"></script>
+<script src="admin.js"></script>
+<script src="live.js"></script>
+</body>
+</html>
