@@ -242,6 +242,37 @@ const EN_PHRASES = {
   'Pays': 'Country', 'couleur': 'colour', 'meches': 'extensions', 'teinture': 'dye',
   "J'accepte les": 'I accept the', 'conditions générales': 'terms and conditions', 'Conditions générales': 'Terms and conditions',
   'de Mouss.': 'of Mouss.', 'Accepte les conditions générales pour créer ton compte.': 'Accept the terms and conditions to create your account.',
+  // Photos
+  'Mes photos': 'My photos', 'Photo de profil et réalisations': 'Profile photo and portfolio',
+  'Ajoute ta photo de profil et tes réalisations : les clientes choisissent avec les yeux': 'Add your profile photo and your work: clients choose with their eyes',
+  'Photo de profil': 'Profile photo', 'Photos de profil': 'Profile photos', 'Retirer ma photo': 'Remove my photo',
+  'Une photo nette de ton visage, souriante, en bonne lumière. Les clientes la voient quand elles choisissent leur coiffeur.': 'A sharp, smiling photo of your face in good light. Clients see it when choosing their stylist.',
+  'Changer ma photo de profil': 'Change my profile photo', 'Ajouter ma photo de profil': 'Add my profile photo',
+  'Mes réalisations': 'My work', 'Réalisations récentes': 'Recent work', 'Réalisations': 'Portfolio',
+  "Montre tes plus belles coiffures, poses d'ongles ou de cils. Uniquement ton propre travail, avec l'accord de tes clientes si leur visage se voit.": "Show your best hairstyles, nails or lashes. Only your own work, with your clients' consent if their face is visible.",
+  'Ajouter des photos': 'Add photos', 'restantes': 'left', 'Galerie complète : supprime une photo pour en ajouter une autre.': 'Gallery full: delete a photo to add another one.',
+  'Aucune photo pour le moment.': 'No photos yet.', 'Envoi de la photo…': 'Uploading photo…', 'Envoi de la photo': 'Uploading photo',
+  'Retirer ta photo de profil ?': 'Remove your profile photo?', 'Supprimer cette photo ?': 'Delete this photo?',
+  'Choisis une image (photo).': 'Choose an image (photo).', 'Photo illisible. Essaie une autre image.': 'Unreadable photo. Try another image.', 'Photo illisible.': 'Unreadable photo.',
+  'Maximum 12 photos dans ta galerie. Supprimes-en une pour en ajouter une autre.': 'Maximum 12 photos in your gallery. Delete one to add another.',
+  'Voir la fiche : photos et avis': 'See profile: photos and reviews', 'Photos des pros': 'Pro photos', 'Photos': 'Photos',
+  'Vérifier et retirer les photos inappropriées': 'Check and remove inappropriate photos',
+  "Retire toute photo inappropriée, volée ou sans rapport avec la beauté. Touche une photo pour l'agrandir.": 'Remove any inappropriate, stolen or off-topic photo. Tap a photo to enlarge it.',
+  'Aucune photo de profil.': 'No profile photos.', 'Aucune réalisation pour le moment.': 'No work yet.', 'Retirer': 'Remove',
+  'Retirer cette photo de profil ?': 'Remove this profile photo?', 'Supprimer cette photo de la galerie du pro ?': "Delete this photo from the pro's gallery?",
+  // Notifications
+  'Notifications': 'Notifications', 'Aucune notification pour le moment.': 'No notifications yet.',
+  "Reçois aussi une notification sur ton téléphone quand l'appli est ouverte en arrière-plan.": 'Also get a notification on your phone when the app is open in the background.',
+  'Activer les notifications du téléphone': 'Turn on phone notifications', 'Les notifications sont activées.': 'Notifications are on.',
+  'Nouvelle demande de réservation': 'New booking request', 'Confirme-la dans ton planning.': 'Confirm it in your schedule.', 'Pour le': 'For',
+  'Rendez-vous confirmé': 'Appointment confirmed', 'Ton rendez-vous du': 'Your appointment on', 'est confirmé.': 'is confirmed.',
+  'Rendez-vous annulé': 'Appointment cancelled', 'Le rendez-vous du': 'The appointment on', 'a été annulé.': 'has been cancelled.',
+  'Prestation terminée': 'Service completed', 'Merci ! Laisse un avis sur ta prestation du': 'Thank you! Leave a review for your service on',
+  'Nouveau message': 'New message', 'Nouvel horaire proposé': 'New time suggested', 'Ouvre la conversation pour accepter ou refuser.': 'Open the conversation to accept or decline.',
+  'Nouvel horaire accepté': 'New time accepted', 'Nouvel horaire refusé': 'New time declined', 'Nouvel avis': 'New review',
+  'Merci pour ton retour.': 'Thank you for your feedback.', 'Réclamation validée': 'Complaint approved',
+  "Une réclamation a été validée par l'équipe Mouss. Regarde ton planning.": 'A complaint was approved by the Mouss team. Check your schedule.',
+  'Nouvelle réclamation à traiter': 'New complaint to review', 'Nom en anglais (facultatif)': 'English name (optional)',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
@@ -372,10 +403,23 @@ appliquerLangue = function () {
   if (_langue !== 'fr') {
     if (!_regex) preparer();
     traduireNoeud(document.body);
+    chargerNomsAnglais();
   } else if (avant !== 'fr') {
     location.reload();
   }
 };
+
+// Noms anglais du catalogue saisis par l'admin (prioritaires sur le lexique)
+let _nomsAnglaisCharges = false;
+async function chargerNomsAnglais() {
+  if (_nomsAnglaisCharges || typeof db === 'undefined' || !db || !etat || !etat.profil) return;
+  _nomsAnglaisCharges = true;
+  try {
+    const { data } = await db.from('prestations').select('nom, nom_en').not('nom_en', 'is', null);
+    (data || []).forEach(p => { if (p.nom_en) _exact[p.nom.trim().replace(/\s+/g, ' ')] = p.nom_en; });
+    if (data && data.length) traduireNoeud(document.body);
+  } catch (e) { _nomsAnglaisCharges = false; }
+}
 
 // Petit bouton FR / EN en haut de l'écran
 function majBoutonLangue() {
