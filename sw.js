@@ -1,6 +1,6 @@
 // ===== MOUSS — Beauté du Monde : SERVICE WORKER =====
 // Change la version à chaque mise à jour de l'appli (mouss-v2, mouss-v3...)
-const VERSION = 'mouss-v3';
+const VERSION = 'mouss-v4';
 
 // Fichiers fixes uniquement : aucune donnée personnelle
 const FICHIERS = [
@@ -12,7 +12,10 @@ const FICHIERS = [
   './client.js',
   './messages.js',
   './admin.js',
-  './manifest.webmanifest'
+  './manifest.webmanifest',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png'
 ];
 
 // Installation : on garde les fichiers de l'appli (un fichier absent ne bloque rien)
