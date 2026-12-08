@@ -30,7 +30,7 @@ const EN_EXACT = {
   'Châtain': 'Chestnut', 'Châtain clair': 'Light chestnut', 'Caramel': 'Caramel', 'Blond miel (27)': 'Honey blonde (27)',
   'Blond': 'Blonde', 'Blond platine (613)': 'Platinum blonde (613)', 'Cuivré (30)': 'Copper (30)', 'Roux (350)': 'Auburn (350)',
   'Bordeaux': 'Burgundy', 'Rouge': 'Red', 'Violet': 'Purple', 'Bleu': 'Blue', 'Rose': 'Pink', 'Gris argent': 'Silver grey',
-  'Autre (je précise en remarque)': 'Other (I will specify in the note)', 'Tresses': 'Braids', 'MOUSS': 'MOUSS', 'Voir': 'Show', 'Masquer': 'Hide'
+  'Autre (je précise en remarque)': 'Other (I will specify in the note)', 'Tresses': 'Braids', 'MOUSS': 'MOUSS', 'Voir': 'Show', 'Masquer': 'Hide', 'Installer': 'Install'
 };
 
 // ---------- Morceaux de phrases (remplacés partout dans le texte) ----------
@@ -280,6 +280,7 @@ const EN_PHRASES = {
   'Maximum 8 photos dans ta galerie. Supprimes-en une pour en ajouter une autre.': 'Maximum 8 photos in your gallery. Delete one to add another.',
   'Photo illisible': 'Unreadable photo', 'format inconnu': 'unknown format',
   "Essaie une autre photo ou une capture d'écran.": 'Try another photo or a screenshot.', 'Format HEIC impossible à lire.': 'Cannot read HEIC format.',
+  'Photo inaccessible': 'Photo not accessible', "Enregistre-la d'abord sur ton téléphone, puis réessaie.": 'Save it on your phone first, then try again.',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
@@ -329,7 +330,12 @@ function preparer() {
   _table = Object.assign({}, EN_GLOSSAIRE, EN_PHRASES);
   const cles = Object.keys(_table).sort((a, b) => b.length - a.length)
     .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  _regex = new RegExp('(?<![\\p{L}\\p{N}])(' + cles.join('|') + ')(?![\\p{L}])', 'gu');
+  try {
+    _regex = new RegExp('(?<![\\p{L}\\p{N}])(' + cles.join('|') + ')(?![\\p{L}])', 'gu');
+  } catch (e) {
+    // Anciens iPhone : version sans « regard en arrière »
+    _regex = new RegExp('(' + cles.join('|') + ')(?![A-Za-zÀ-ÿ])', 'g');
+  }
 }
 
 function traduireTexte(t) {
