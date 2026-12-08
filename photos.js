@@ -1,5 +1,5 @@
 // ===== MOUSS — Beauté du Monde : PHOTOS =====
-// Photo de profil des pros, galerie de réalisations (12 max), modération admin.
+// Photo de profil des pros, galerie de réalisations (8 max), modération admin.
 // Les photos sont réduites sur le téléphone avant l'envoi (rapide en 4G, peu de stockage).
 
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -18,10 +18,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .visionneuse button{position:absolute;top:14px;right:14px;background:none;border:1px solid var(--or);color:var(--or);width:44px;height:44px;font-size:1.2rem}
 </style>`);
 
-const PHOTOS_MAX = 12;
+const PHOTOS_MAX = 8;
 
 // ---------- Outils ----------
-function reduirePhoto(fichier, cote) {
+function reduirePhoto(fichier, cote, qualite) {
   return new Promise((ok, ko) => {
     if (!fichier || !/^image\//.test(fichier.type)) return ko(new Error('Choisis une image (photo).'));
     const img = new Image();
@@ -33,19 +33,39 @@ function reduirePhoto(fichier, cote) {
       c.width = w; c.height = h;
       c.getContext('2d').drawImage(img, 0, 0, w, h);
       URL.revokeObjectURL(url);
-      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', 0.82);
+      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', qualite || 0.78);
     };
     img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Photo illisible. Essaie une autre image.')); };
     img.src = url;
   });
 }
 
-async function envoyerPhoto(fichier, cote, dossier) {
-  const blob = await reduirePhoto(fichier, cote);
-  const chemin = `${etat.profil.id}/${dossier}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-  const { error } = await db.storage.from('photos').upload(chemin, blob, { contentType: 'image/jpeg' });
+// Envoie une photo réduite (le fichier d'origine ne quitte jamais le téléphone)
+async function envoyerFichier(blob, chemin) {
+  const { error } = await db.storage.from('photos').upload(chemin, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
   if (error) throw error;
-  return { chemin, url: db.storage.from('photos').getPublicUrl(chemin).data.publicUrl };
+  return db.storage.from('photos').getPublicUrl(chemin).data.publicUrl;
+}
+
+async function envoyerPhoto(fichier, cote, dossier, avecMini) {
+  const base = `${etat.profil.id}/${dossier}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const grand = await reduirePhoto(fichier, cote, 0.75);
+  const chemin = base + '.jpg';
+  const url = await envoyerFichier(grand, chemin);
+  if (!avecMini) return { chemin, url };
+  const petit = await reduirePhoto(fichier, 400, 0.7);
+  const chemin_mini = base + '-mini.jpg';
+  try {
+    const url_mini = await envoyerFichier(petit, chemin_mini);
+    return { chemin, url, chemin_mini, url_mini };
+  } catch (e) {
+    db.storage.from('photos').remove([chemin]);
+    throw e;
+  }
+}
+
+function cheminsDe(p) {
+  return [p.chemin, p.chemin_mini].filter(Boolean);
 }
 
 function cheminDepuisUrl(url) {
@@ -63,8 +83,8 @@ function galerieHtml(photos, suppression) {
   if (!photos || !photos.length) return '';
   return `<div class="galerie">${photos.map(p => `
     <figure>
-      <img src="${esc(p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
-      ${suppression ? `<button class="suppr" title="Supprimer" onclick="${suppression}(${p.id}, '${esc(p.chemin)}')">✕</button>` : ''}
+      <img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
+      ${suppression ? `<button class="suppr" title="Supprimer" onclick="${suppression}(${p.id})">✕</button>` : ''}
     </figure>`).join('')}</div>`;
 }
 
@@ -81,6 +101,7 @@ async function proPhotos() {
   chargement();
   const { data, error } = await db.from('galerie').select('*').eq('pro_id', etat.profil.id).order('created_at', { ascending: false });
   if (error) return erreurEcran(error);
+  window._mesPhotos = data;
   const p = etat.profil;
   afficher(`
     <button class="lien" style="margin:0 0 12px" onclick="proPlanning()">← Planning</button>
@@ -101,6 +122,7 @@ async function proPhotos() {
 
     <div class="jour">Mes réalisations (${data.length}/${PHOTOS_MAX})</div>
     <p class="doux" style="font-size:.85rem">Montre tes plus belles coiffures, poses d'ongles ou de cils. Uniquement ton propre travail, avec l'accord de tes clientes si leur visage se voit.</p>
+    <p class="doux" style="font-size:.75rem">Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi.</p>
     ${data.length < PHOTOS_MAX ? `
       <label class="boutonFichier">＋ Ajouter des photos (${PHOTOS_MAX - data.length} restantes)
         <input type="file" accept="image/*" multiple onchange="proAjouterPhotos(this, ${PHOTOS_MAX - data.length})">
@@ -115,7 +137,7 @@ async function proChangerAvatar(input) {
   message('msgAvatar', 'Envoi de la photo…', true);
   try {
     const ancien = cheminDepuisUrl(etat.profil.photo_url);
-    const { url } = await envoyerPhoto(f, 500, 'profil');
+    const { url } = await envoyerPhoto(f, 300, 'profil', false);
     const { data, error } = await db.from('profiles').update({ photo_url: url }).eq('id', etat.profil.id).select().single();
     if (error) throw error;
     etat.profil = data;
@@ -143,9 +165,9 @@ async function proAjouterPhotos(input, restantes) {
   for (const f of fichiers) {
     message('msgGal', `Envoi de la photo ${n + 1} sur ${fichiers.length}…`, true);
     try {
-      const { chemin, url } = await envoyerPhoto(f, 1200, 'galerie');
-      const { error } = await db.from('galerie').insert({ pro_id: etat.profil.id, chemin, url });
-      if (error) { db.storage.from('photos').remove([chemin]); throw error; }
+      const ph = await envoyerPhoto(f, 1000, 'galerie', true);
+      const { error } = await db.from('galerie').insert({ pro_id: etat.profil.id, ...ph });
+      if (error) { db.storage.from('photos').remove(cheminsDe(ph)); throw error; }
       n++;
     } catch (e) {
       message('msgGal', traduire(e));
@@ -156,11 +178,12 @@ async function proAjouterPhotos(input, restantes) {
   proPhotos();
 }
 
-async function proSupprimerPhoto(id, chemin) {
+async function proSupprimerPhoto(id) {
   if (!confirm('Supprimer cette photo ?')) return;
+  const ph = (window._mesPhotos || []).find(x => x.id === id) || {};
   const { error } = await db.from('galerie').delete().eq('id', id);
   if (error) return message('msgGal', traduire(error));
-  db.storage.from('photos').remove([chemin]);
+  if (cheminsDe(ph).length) db.storage.from('photos').remove(cheminsDe(ph));
   proPhotos();
 }
 
@@ -168,10 +191,11 @@ async function proSupprimerPhoto(id, chemin) {
 async function admPhotos() {
   chargement();
   const [gal, profils] = await Promise.all([
-    db.from('galerie').select('id, chemin, url, created_at, pro:profiles!galerie_pro_id_fkey(nom)').order('created_at', { ascending: false }).limit(60),
+    db.from('galerie').select('id, chemin, url, chemin_mini, url_mini, created_at, pro:profiles!galerie_pro_id_fkey(nom)').order('created_at', { ascending: false }).limit(60),
     db.from('profiles').select('id, nom, photo_url').not('photo_url', 'is', null).order('created_at', { ascending: false }).limit(60)
   ]);
   if (gal.error) return erreurEcran(gal.error);
+  window._admPhotos = gal.data || [];
   afficher(`
     <button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
     <h2>Photos</h2>
@@ -188,8 +212,8 @@ async function admPhotos() {
     <div class="jour">Réalisations récentes</div>
     ${(gal.data || []).length ? `<div class="galerie">${gal.data.map(p => `
       <figure>
-        <img src="${esc(p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
-        <button class="suppr" title="Supprimer" onclick="admSupprimerPhoto(${p.id}, '${esc(p.chemin)}')">✕</button>
+        <img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
+        <button class="suppr" title="Supprimer" onclick="admSupprimerPhoto(${p.id})">✕</button>
         <figcaption class="doux" style="font-size:.65rem;position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.7);padding:2px 4px">${esc(p.pro && p.pro.nom || '')}</figcaption>
       </figure>`).join('')}</div>` : '<p class="doux">Aucune réalisation pour le moment.</p>'}
     <div class="msg" id="msgPh"></div>`);
@@ -202,10 +226,11 @@ async function admRetirerAvatar(id) {
   admPhotos();
 }
 
-async function admSupprimerPhoto(id, chemin) {
+async function admSupprimerPhoto(id) {
   if (!confirm('Supprimer cette photo de la galerie du pro ?')) return;
+  const ph = (window._admPhotos || []).find(x => x.id === id) || {};
   const { error } = await db.from('galerie').delete().eq('id', id);
   if (error) return message('msgPh', traduire(error));
-  db.storage.from('photos').remove([chemin]);
+  if (cheminsDe(ph).length) db.storage.from('photos').remove(cheminsDe(ph));
   admPhotos();
 }
