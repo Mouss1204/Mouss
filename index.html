@@ -10,6 +10,10 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mouss">
+<link rel="preconnect" href="https://ndgzvhtaoudnqqbvnjpb.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
 :root{--noir:#111;--noir2:#1b1b1b;--noir3:#252525;--or:#C9A44C;--creme:#F5EFE6;--gris:#888;--rouge:#e57373;--vert:#81c784;--orange:#ffb74d}
@@ -59,6 +63,14 @@ nav .in{display:flex;width:100%;max-width:520px}
 nav button{flex:1;background:none;border:none;color:var(--gris);padding:10px 0 12px;font-size:.7rem;cursor:pointer;font-family:inherit}
 nav button span{display:block;font-size:1.25rem;margin-bottom:2px}
 nav button.actif{color:var(--or)}
+/* Fluidité : apparition douce, écran atténué pendant un chargement */
+#vue{transition:opacity .15s}
+#vue.occupe{opacity:.55;pointer-events:none}
+#vue.apparait{animation:apparait .18s ease-out}
+@keyframes apparait{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#vue.apparait{animation:none}#vue{transition:none}}
+html{-webkit-text-size-adjust:100%}
+button,.carte.choix,a{touch-action:manipulation}
 /* Ordinateur, tablette : souris et clavier */
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--or);outline-offset:2px}
 @media (hover:hover){
