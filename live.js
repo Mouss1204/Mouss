@@ -448,6 +448,9 @@ function ecranProfil() {
       <select id="pLangue">${optionsLangues(p.langue)}</select>
       <label>Adresse${p.role === 'client' ? ' (pour les rendez-vous)' : ''}</label>
       <textarea id="pAdr" rows="2">${esc(p.adresse)}</textarea>
+      <p class="doux" style="font-size:.78rem;margin-top:6px">🔒 ${p.role === 'pro'
+        ? 'Ton adresse complète reste privée : les clientes voient seulement ta ville et la distance.'
+        : 'Ton adresse complète reste privée : personne ne la voit, sauf le coiffeur de ton rendez-vous, une fois la réservation faite.'}</p>
       ${p.role === 'pro' ? `<label>Présentation</label><textarea id="pBio" rows="3">${esc(p.bio)}</textarea>` : ''}
       <button class="btn" id="btnGo">Enregistrer</button>
       <div class="msg" id="msg"></div>
