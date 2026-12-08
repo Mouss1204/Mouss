@@ -64,6 +64,7 @@ const FOURN = {
 const resa = { univers: null, public: null, prestation: null, formule: null, longueur: 'mi_longue', couleur: null,
                fourniture: false, pro: null, date: null, debut: null, lieu: null, deplacement: 0 };
 let _catalogue = [];
+let _catalogueLe = 0;
 let _prosListe = {};
 let _formules = [];
 
@@ -184,10 +185,13 @@ function espaceClient() {
 
 // 1. Univers (+ formules)
 async function cliReserver() {
-  chargement();
-  const { data, error } = await db.from('prestations').select('*').eq('actif', true).order('ordre');
-  if (error) return erreurEcran(error);
-  _catalogue = data;
+  if (!_catalogue.length || Date.now() - _catalogueLe > 10 * 60 * 1000) {
+    chargement();
+    const { data, error } = await db.from('prestations').select('*').eq('actif', true).order('ordre');
+    if (error) return erreurEcran(error);
+    _catalogue = data;
+    _catalogueLe = Date.now();
+  }
   afficher(`
     <h2>Bonjour ${esc(prenom())}</h2>
     <p class="doux" style="margin-bottom:18px">Choisis ton univers :</p>
