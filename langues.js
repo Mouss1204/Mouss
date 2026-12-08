@@ -351,6 +351,11 @@ const EN_PHRASES = {
   'Mise à jour obligatoire': 'Update required', 'Mettre à jour': 'Update', 'Plus tard': 'Later', 'Nouvelle version de Mouss': 'New version of Mouss',
   'Une nouvelle version de Mouss est disponible depuis plus de': 'A new version of Mouss has been available for more than', 'jours. Mets à jour pour continuer.': 'days. Update to continue.',
   'Obligatoire à partir du': 'Required from',
+  'Ouverture du paiement sécurisé…': 'Opening secure payment…', 'Paiement indisponible pour le moment.': 'Payment unavailable for now.',
+  'Tu peux aussi recharger par virement : contacte': 'You can also top up by bank transfer: contact',
+  'Paiement reçu ✓ Ton porte-monnaie est crédité dans quelques secondes.': 'Payment received ✓ Your wallet will be credited in a few seconds.',
+  "Paiement annulé : rien n'a été débité.": 'Payment cancelled: nothing was charged.', 'Recharge par carte': 'Card top-up',
+  'Connecte-toi pour recharger.': 'Log in to top up.', 'Montant invalide (1 minimum).': 'Invalid amount (1 minimum).',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
