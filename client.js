@@ -88,6 +88,52 @@ async function geocoderAdresse(texte) {
   }
 }
 
+// Position du téléphone -> adresse approximative (Photon / OpenStreetMap)
+async function adresseDepuisPosition(lat, lon) {
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&lang=fr&limit=1`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const p = (j.features && j.features[0] && j.features[0].properties) || {};
+    const rue = [p.housenumber, p.street].filter(Boolean).join(' ');
+    return {
+      adresse: rue || null,
+      ville: p.city || p.town || p.village || p.name || null,
+      region: p.state || null
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+let _rayon = 0; // 0 = tous les coiffeurs
+
+function cliLocaliser() {
+  if (!navigator.geolocation) return message('msgLoc', "Ton appareil ne permet pas la localisation. Indique ton adresse dans ton profil.");
+  message('msgLoc', 'Localisation en cours…', true);
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = pos.coords.latitude, lon = pos.coords.longitude;
+    const a = await adresseDepuisPosition(lat, lon);
+    const maj = { lat, lon };
+    if (a && a.ville) maj.ville = a.ville;
+    if (a && a.region) maj.region = a.region;
+    if (a && a.adresse && !etat.profil.adresse) maj.adresse = a.adresse;
+    const { data, error } = await db.from('profiles').update(maj).eq('id', etat.profil.id).select().single();
+    if (error) return message('msgLoc', traduire(error));
+    etat.profil = data;
+    cliChoisirPro();
+  }, err => {
+    message('msgLoc', err.code === 1
+      ? "Localisation refusée. Autorise-la dans les réglages du navigateur, ou indique ton adresse dans ton profil."
+      : "Position introuvable pour le moment. Réessaie dehors ou près d'une fenêtre.");
+  }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+}
+
+function cliRayon(v) {
+  _rayon = Number(v) || 0;
+  cliChoisirPro();
+}
+
 function coefLongueur(l) {
   const x = LONGUEURS.find(v => v[0] === l);
   return x ? x[2] : 1;
@@ -386,23 +432,50 @@ async function cliChoisirPro() {
       .sort((a, b) => rang(a) - rang(b) || Number((notes[b.id] || {}).note_moyenne || 0) - Number((notes[a.id] || {}).note_moyenne || 0));
   }
   const moi = etat.profil;
+  // Distance de chaque coiffeur (si la position de la cliente est connue)
+  const dist = {};
+  if (moi.lat != null && pros.length) {
+    const d = await db.rpc('distances_pros', { p_lat: moi.lat, p_lon: moi.lon, p_ids: pros.map(p => p.id) });
+    if (!d.error) (d.data || []).forEach(x => { dist[x.pro_id] = Number(x.distance_km); });
+  }
+  const totalPros = pros.length;
+  if (moi.lat != null) {
+    if (_rayon) pros = pros.filter(p => dist[p.id] != null && dist[p.id] <= _rayon);
+    const bas = p => (notes[p.id] && notes[p.id].en_bas) ? 1 : 0;
+    pros.sort((a, b) => bas(a) - bas(b) || (dist[a.id] ?? 1e9) - (dist[b.id] ?? 1e9));
+  }
   _prosListe = {};
-  for (const p of pros) {
+  const deps = await Promise.all(pros.map(p => moi.lat != null
+    ? db.rpc('prix_deplacement', { p_pro: p.id, p_lat: moi.lat, p_lon: moi.lon, p_region: moi.region, p_ville: moi.ville })
+    : Promise.resolve(null)));
+  pros.forEach((p, i) => {
     const x = pp.data.find(y => y.pro_id === p.id);
     const dv = p.devise || 'EUR';
     const prix = prixResa(x.prix ?? convertir(presta.prix_base, dv));
-    let dep = null;
-    if (moi.lat) {
-      const d = await db.rpc('prix_deplacement', { p_pro: p.id, p_lat: moi.lat, p_lon: moi.lon, p_region: moi.region, p_ville: moi.ville });
-      if (!d.error) dep = Number(d.data || 0);
-    }
-    _prosListe[p.id] = { ...p, notes: notes[p.id] || null, prix, prixFourniture: x.prix_fourniture != null ? prixResa(x.prix_fourniture) : null, depEstime: dep };
-  }
+    const d = deps[i];
+    const dep = d && !d.error ? Number(d.data || 0) : null;
+    _prosListe[p.id] = { ...p, notes: notes[p.id] || null, distance: dist[p.id] ?? null, prix, prixFourniture: x.prix_fourniture != null ? prixResa(x.prix_fourniture) : null, depEstime: dep };
+  });
+  const barreLoc = `
+    <div class="carte" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <div style="flex:1 1 180px">
+        <b style="color:var(--or)">📍 ${moi.lat != null ? 'Près de ' + esc(moi.ville || 'chez moi') : 'Trouver les coiffeurs près de moi'}</b>
+        <p class="doux" style="font-size:.8rem">${moi.lat != null ? 'Les plus proches en premier.' : 'Autorise la localisation pour voir les plus proches en premier.'}</p>
+      </div>
+      <button class="btn contour" style="width:auto;margin:0;padding:10px 14px" onclick="cliLocaliser()">${moi.lat != null ? 'Actualiser' : 'Me localiser'}</button>
+      ${moi.lat != null ? `<select style="width:auto;padding:9px" onchange="cliRayon(this.value)">
+        ${[[0, 'Toutes distances'], [5, '5 km'], [10, '10 km'], [20, '20 km'], [50, '50 km']].map(([v, t]) => `<option value="${v}" ${_rayon === v ? 'selected' : ''}>${t}</option>`).join('')}
+      </select>` : ''}
+      <p class="doux" style="flex-basis:100%;font-size:.75rem;margin:0">🔒 Ta position exacte reste privée : les coiffeurs ne voient jamais où tu te trouves. Seul le coiffeur que tu réserves reçoit l'adresse du rendez-vous.</p>
+      <div class="msg" id="msgLoc" style="flex-basis:100%;margin:0"></div>
+    </div>`;
   const res = resume();
   afficher(`
     ${retourAvantPro()}
     <h2>${esc(presta.nom)}</h2>
     <p class="doux" style="margin-bottom:18px">${dureeResa()} min${res ? ' · ' + res : ''}</p>
+    ${totalPros ? barreLoc : ''}
+    ${!pros.length && totalPros ? `<div class="carte"><p class="doux">Aucun coiffeur dans un rayon de ${_rayon} km. Élargis la distance.</p></div>` : ''}
     ${pros.length
       ? `<p class="doux" style="margin-bottom:12px">Choisis ton coiffeur :</p>` + pros.map(p => {
         const f = _prosListe[p.id];
@@ -419,17 +492,18 @@ async function cliChoisirPro() {
             </div>
           </div>
           ${f.notes && f.notes.recommande ? `<span class="recommande">✦ PRO RECOMMANDÉ</span>` : ''}
+          ${typeof badgeVerifie === 'function' ? badgeVerifie(f.notes) : ''}
           ${f.notes && f.notes.nb_avis
             ? `<p style="margin-top:4px"><span class="etoiles">${etoiles(f.notes.note_moyenne)}</span> <span class="doux" style="font-size:.85rem">${String(f.notes.note_moyenne).replace('.', ',')} · ${f.notes.nb_avis} avis</span>
                </p>`
             : `<p class="doux" style="font-size:.8rem;margin-top:4px">Nouveau sur Mouss</p>`}
           <button class="lien" style="margin:2px 0 0;font-size:.8rem" onclick="event.stopPropagation(); cliAvisPro('${p.id}')">Voir la fiche : photos et avis</button>
-          ${p.ville ? `<p class="doux" style="font-size:.85rem">${esc(p.ville)}</p>` : ''}
+          ${f.distance != null || p.ville ? `<p class="doux" style="font-size:.85rem">${f.distance != null ? '📍 à ' + fmtDistance(f.distance) + (p.ville ? ' · ' : '') : ''}${p.ville ? esc(p.ville) : ''}</p>` : ''}
           ${p.bio ? `<p class="doux">${esc(p.bio)}</p>` : ''}
           ${apporte}
         </div>`;
       }).join('')
-      : `<div class="carte"><p class="doux">Aucun coiffeur ne propose encore cette prestation. Reviens bientôt !</p></div>`}`);
+      : (totalPros ? '' : `<div class="carte"><p class="doux">Aucun coiffeur ne propose encore cette prestation. Reviens bientôt !</p></div>`)}`);
 }
 
 // Avis d'un coiffeur
@@ -448,7 +522,8 @@ async function cliAvisPro(proId) {
     <div style="display:flex;gap:16px;align-items:center;margin-bottom:6px">
       ${typeof avatarHtml === 'function' ? avatarHtml(pro.photo_url, pro.nom, true) : ''}
       <div><h2 style="margin:0">${esc(pro.nom || 'Coiffeur Mouss')}</h2>
-      ${pro.ville ? `<p class="doux" style="font-size:.85rem">${esc(pro.ville)}</p>` : ''}</div>
+      ${pro.ville ? `<p class="doux" style="font-size:.85rem">${esc(pro.ville)}</p>` : ''}
+      ${typeof badgeVerifie === 'function' ? badgeVerifie(pro.notes) : ''}</div>
     </div>
     ${pro.bio ? `<p class="doux">${esc(pro.bio)}</p>` : ''}
     ${photos.length && typeof galerieHtml === 'function' ? `<div class="jour">Réalisations</div>${galerieHtml(photos)}` : ''}
