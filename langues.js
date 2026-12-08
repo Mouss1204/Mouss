@@ -348,6 +348,9 @@ const EN_PHRASES = {
   'Solde négatif : recharge ton porte-monnaie': 'Negative balance: top up your wallet', 'Pense à recharger ton porte-monnaie': 'Remember to top up your wallet',
   'Ton solde est négatif : recharge ton porte-monnaie pour continuer à accepter des rendez-vous.': 'Your balance is negative: top up your wallet to keep accepting appointments.',
   "Découvert autorisé jusqu'à": 'Overdraft allowed down to', 'au-delà, recharge pour accepter.': 'beyond that, top up to accept.',
+  'Mise à jour obligatoire': 'Update required', 'Mettre à jour': 'Update', 'Plus tard': 'Later', 'Nouvelle version de Mouss': 'New version of Mouss',
+  'Une nouvelle version de Mouss est disponible depuis plus de': 'A new version of Mouss has been available for more than', 'jours. Mets à jour pour continuer.': 'days. Update to continue.',
+  'Obligatoire à partir du': 'Required from',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
