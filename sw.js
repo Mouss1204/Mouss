@@ -1,6 +1,6 @@
 // ===== MOUSS — Beauté du Monde : SERVICE WORKER =====
 // Change la version à chaque mise à jour de l'appli (mouss-v2, mouss-v3...)
-const VERSION = 'mouss-v18';
+const VERSION = 'mouss-v20';
 
 // Fichiers fixes uniquement : aucune donnée personnelle
 const FICHIERS = [
@@ -15,6 +15,7 @@ const FICHIERS = [
   './admin.js',
   './photos.js',
   './verif.js',
+  './portemonnaie.js',
   './notifs.js',
   './manifest.webmanifest',
   './icon-192.png',
