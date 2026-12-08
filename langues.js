@@ -30,7 +30,7 @@ const EN_EXACT = {
   'Châtain': 'Chestnut', 'Châtain clair': 'Light chestnut', 'Caramel': 'Caramel', 'Blond miel (27)': 'Honey blonde (27)',
   'Blond': 'Blonde', 'Blond platine (613)': 'Platinum blonde (613)', 'Cuivré (30)': 'Copper (30)', 'Roux (350)': 'Auburn (350)',
   'Bordeaux': 'Burgundy', 'Rouge': 'Red', 'Violet': 'Purple', 'Bleu': 'Blue', 'Rose': 'Pink', 'Gris argent': 'Silver grey',
-  'Autre (je précise en remarque)': 'Other (I will specify in the note)', 'Tresses': 'Braids', 'MOUSS': 'MOUSS'
+  'Autre (je précise en remarque)': 'Other (I will specify in the note)', 'Tresses': 'Braids', 'MOUSS': 'MOUSS', 'Voir': 'Show', 'Masquer': 'Hide'
 };
 
 // ---------- Morceaux de phrases (remplacés partout dans le texte) ----------
@@ -275,6 +275,9 @@ const EN_PHRASES = {
   'Nouvelle réclamation à traiter': 'New complaint to review', 'Nom en anglais (facultatif)': 'English name (optional)',
   "Je m'inscris en tant que": 'I am signing up as', 'Cliente / Client': 'Client', 'Je réserve des prestations': 'I book services',
   'Pro de la beauté': 'Beauty pro', 'Je propose mes prestations': 'I offer my services', 'Tu pourras changer plus tard dans ton profil.': 'You can change this later in your profile.',
+  'Afficher le mot de passe': 'Show password',
+  "Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi.": 'Your photos are automatically made lighter on your phone before upload.',
+  'Maximum 8 photos dans ta galerie. Supprimes-en une pour en ajouter une autre.': 'Maximum 8 photos in your gallery. Delete one to add another.',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
