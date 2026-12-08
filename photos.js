@@ -21,23 +21,65 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 const PHOTOS_MAX = 8;
 
 // ---------- Outils ----------
-function reduirePhoto(fichier, cote, qualite) {
+// Lecture robuste : grandes photos (108 Mpx), format HEIC/HEIF des Samsung et iPhone
+function estHeic(f) {
+  return /hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '');
+}
+let _heicPret = null;
+function chargerHeic() {
+  if (!_heicPret) {
+    _heicPret = new Promise((ok, ko) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+      sc.onload = () => ok(window.heic2any);
+      sc.onerror = () => { _heicPret = null; ko(new Error('Format HEIC impossible à lire.')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return _heicPret;
+}
+function lireParImage(source) {
   return new Promise((ok, ko) => {
-    if (!fichier || !/^image\//.test(fichier.type)) return ko(new Error('Choisis une image (photo).'));
     const img = new Image();
-    const url = URL.createObjectURL(fichier);
-    img.onload = () => {
-      const r = Math.min(1, cote / Math.max(img.naturalWidth, img.naturalHeight));
-      const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      c.getContext('2d').drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(url);
-      c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', qualite || 0.78);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Photo illisible. Essaie une autre image.')); };
+    const url = URL.createObjectURL(source);
+    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('illisible')); };
     img.src = url;
   });
+}
+async function decoderPhoto(fichier, cote) {
+  // 1) Décodage déjà réduit (économise la mémoire sur les très grandes photos)
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(fichier, { resizeWidth: cote * 2, resizeQuality: 'high', imageOrientation: 'from-image' }); } catch (e) {}
+    try { return await createImageBitmap(fichier, { imageOrientation: 'from-image' }); } catch (e) {}
+  }
+  // 2) Lecture classique
+  try { return await lireParImage(fichier); } catch (e) {}
+  // 3) Photo HEIC/HEIF : conversion en JPEG
+  if (estHeic(fichier) || !fichier.type) {
+    const heic2any = await chargerHeic();
+    const jpeg = await heic2any({ blob: fichier, toType: 'image/jpeg', quality: 0.9 });
+    return decoderPhoto(Array.isArray(jpeg) ? jpeg[0] : jpeg, cote);
+  }
+  throw new Error('illisible');
+}
+async function reduirePhoto(fichier, cote, qualite) {
+  if (!fichier || (fichier.type && !/^image\//.test(fichier.type) && !estHeic(fichier))) throw new Error('Choisis une image (photo).');
+  let img;
+  try {
+    img = await decoderPhoto(fichier, cote);
+  } catch (e) {
+    const mo = (fichier.size / 1048576).toFixed(1).replace('.', ',');
+    throw new Error(`Photo illisible (${fichier.type || 'format inconnu'}, ${mo} Mo). Essaie une autre photo ou une capture d'écran.`);
+  }
+  const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight;
+  const r = Math.min(1, cote / Math.max(w0, h0));
+  const w = Math.round(w0 * r), h = Math.round(h0 * r);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  if (img.close) img.close();
+  return new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('Photo illisible.')), 'image/jpeg', qualite || 0.78));
 }
 
 // Envoie une photo réduite (le fichier d'origine ne quitte jamais le téléphone)
@@ -116,7 +158,7 @@ async function proPhotos() {
       </div>
     </div>
     <label class="boutonFichier">📷 ${p.photo_url ? 'Changer ma photo de profil' : 'Ajouter ma photo de profil'}
-      <input type="file" accept="image/*" onchange="proChangerAvatar(this)">
+      <input type="file" accept="image/*,.heic,.heif" onchange="proChangerAvatar(this)">
     </label>
     <div class="msg" id="msgAvatar"></div>
 
@@ -125,7 +167,7 @@ async function proPhotos() {
     <p class="doux" style="font-size:.75rem">Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi.</p>
     ${data.length < PHOTOS_MAX ? `
       <label class="boutonFichier">＋ Ajouter des photos (${PHOTOS_MAX - data.length} restantes)
-        <input type="file" accept="image/*" multiple onchange="proAjouterPhotos(this, ${PHOTOS_MAX - data.length})">
+        <input type="file" accept="image/*,.heic,.heif" multiple onchange="proAjouterPhotos(this, ${PHOTOS_MAX - data.length})">
       </label>` : '<p class="doux">Galerie complète : supprime une photo pour en ajouter une autre.</p>'}
     <div class="msg" id="msgGal"></div>
     ${galerieHtml(data, 'proSupprimerPhoto') || '<p class="doux">Aucune photo pour le moment.</p>'}`);
