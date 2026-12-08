@@ -273,6 +273,8 @@ const EN_PHRASES = {
   'Merci pour ton retour.': 'Thank you for your feedback.', 'Réclamation validée': 'Complaint approved',
   "Une réclamation a été validée par l'équipe Mouss. Regarde ton planning.": 'A complaint was approved by the Mouss team. Check your schedule.',
   'Nouvelle réclamation à traiter': 'New complaint to review', 'Nom en anglais (facultatif)': 'English name (optional)',
+  "Je m'inscris en tant que": 'I am signing up as', 'Cliente / Client': 'Client', 'Je réserve des prestations': 'I book services',
+  'Pro de la beauté': 'Beauty pro', 'Je propose mes prestations': 'I offer my services', 'Tu pourras changer plus tard dans ton profil.': 'You can change this later in your profile.',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
