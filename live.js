@@ -7,7 +7,34 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .carteRole span{display:block;color:var(--gris);font-size:.78rem;margin-top:2px}
 .carteRole:has(input:checked){border-color:var(--or);background:rgba(201,164,76,.12)}
 .carteRole:has(input:checked) b{color:var(--or)}
+.mdpBoite{position:relative}
+.mdpBoite input{padding-right:84px}
+.oeil{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--or);font:inherit;font-size:.8rem;padding:8px 10px;cursor:pointer;letter-spacing:.5px}
 </style>`);
+
+// Bouton « Voir / Masquer » sur chaque champ mot de passe
+function ajouterOeils(racine) {
+  racine.querySelectorAll('input[type="password"]:not([data-oeil])').forEach(champ => {
+    champ.dataset.oeil = '1';
+    const boite = document.createElement('div');
+    boite.className = 'mdpBoite';
+    champ.parentNode.insertBefore(boite, champ);
+    boite.appendChild(champ);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'oeil';
+    b.textContent = 'Voir';
+    b.setAttribute('aria-label', 'Afficher le mot de passe');
+    b.onclick = () => {
+      const montrer = champ.type === 'password';
+      champ.type = montrer ? 'text' : 'password';
+      b.textContent = montrer ? 'Masquer' : 'Voir';
+      champ.focus();
+    };
+    boite.appendChild(b);
+  });
+}
+new MutationObserver(() => ajouterOeils(document.body)).observe(document.body, { childList: true, subtree: true });
 
 
 const vue = document.getElementById('vue');
