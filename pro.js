@@ -70,19 +70,21 @@ function espacePro() {
 async function proPlanning() {
   chargement();
   const moi = etat.profil.id;
-  const [rdv, nbPresta, nbHoraires, sanction, mesNotes] = await Promise.all([
+  const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif] = await Promise.all([
     db.from('reservations')
       .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
       .eq('pro_id', moi).in('statut', ['en_attente', 'confirmee']).order('debut').limit(100),
     db.from('pro_prestations').select('prestation_id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('disponibilites').select('id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('sanctions_pro').select('*').eq('pro_id', moi).maybeSingle(),
-    db.from('pros_notes').select('*').eq('pro_id', moi).maybeSingle()
+    db.from('pros_notes').select('*').eq('pro_id', moi).maybeSingle(),
+    db.from('verifications_pro').select('*').eq('pro_id', moi).maybeSingle()
   ]);
   if (rdv.error) return erreurEcran(rdv.error);
 
   const nomsLongueur = { courte: 'Courte', mi_longue: 'Mi-longue', longue: 'Longue', tres_longue: 'Très longue', extra_longue: 'Extra longue' };
-  let html = `<h2>Mon planning</h2>` + blocQualite(sanction.data, mesNotes.data);
+  let html = `<h2>Mon planning</h2>` + blocQualite(sanction.data, mesNotes.data)
+    + (typeof blocVerification === 'function' && !maVerif.error ? blocVerification(maVerif.data) : '');
   const manque = [];
   if (!nbPresta.count) manque.push('<b>tes univers et tes prestations</b>');
   if (!nbHoraires.count) manque.push('<b>tes horaires</b>');
