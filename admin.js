@@ -65,6 +65,10 @@ async function admTableau() {
       <h3>⚠ Réclamations et avis</h3>
       <p class="doux">${recl.count ? `<b style="color:var(--rouge)">${recl.count} réclamation(s) à traiter</b>` : 'Aucune réclamation en attente'} · modérer les avis</p>
     </div>
+ <div class="carte choix" onclick="admPortefeuilles()">
+      <h3>👛 Porte-monnaies et Premium</h3>
+      <p class="doux">Soldes des pros, formules Premium, créditer après un virement</p>
+    </div>
     <div class="carte choix" onclick="admVerifications()" style="${verifs.count ? 'border-left-color:var(--orange)' : ''}">
       <h3>Vérifications d'identité</h3>
       <p class="doux">${verifs.count ? `<b style="color:var(--orange)">${verifs.count} pièce(s) à vérifier</b>` : 'Aucune pièce en attente'}</p>
@@ -163,6 +167,7 @@ function admListeComptes() {
           <button class="btn contour" onclick="admRole('${c.id}', '${c.role === 'pro' ? 'client' : 'pro'}')">${c.role === 'pro' ? 'Passer client' : 'Passer pro'}</button>
           <button class="btn contour" style="${c.actif ? 'border-color:var(--rouge);color:var(--rouge)' : ''}" onclick="admActif('${c.id}', ${!c.actif})">${c.actif ? 'Désactiver' : 'Réactiver'}</button>
         </div>
+        <button class="lien" style="color:var(--rouge);font-size:.8rem" onclick="admSupprimerCompte('${c.id}')">🗑 Supprimer le compte</button>
         <div class="msg" id="mc-${c.id}"></div>`}
     </div>`).join('') : '<p class="doux">Aucun compte trouvé.</p>';
 }
@@ -180,6 +185,29 @@ async function admActif(id, actif) {
   const { error } = await db.rpc('changer_actif', { p_user: id, p_actif: actif });
   if (error) return message('mc-' + id, traduire(error));
   _comptes.find(x => x.id === id).actif = actif;
+  admListeComptes();
+}
+
+// Suppression définitive d'un compte (jamais le compte admin)
+async function admSupprimerCompte(id) {
+  const c = _comptes.find(x => x.id === id);
+  if (!c || c.role === 'admin') return;
+  const nom = (c.nom || '').trim();
+  const saisie = prompt(`Supprimer définitivement le compte de « ${nom || 'Sans nom'} » ?\n\nSes photos, documents et informations seront effacés. S'il a des réservations, son nom et ses coordonnées sont effacés mais les montants restent pour tes commissions.\n\nPour confirmer, tape son nom :`);
+  if (saisie === null) return;
+  if (saisie.trim().toLowerCase() !== (nom || 'sans nom').toLowerCase()) return message('mc-' + id, 'Le nom ne correspond pas : rien n\'a été supprimé.');
+  message('mc-' + id, 'Suppression…', true);
+  // Fichiers : photos et pièces d'identité
+  for (const bucket of ['photos', 'justificatifs']) {
+    try {
+      const { data } = await db.storage.from(bucket).list(id, { limit: 100 });
+      if (data && data.length) await db.storage.from(bucket).remove(data.map(f => id + '/' + f.name));
+    } catch (e) {}
+  }
+  const { data, error } = await db.rpc('supprimer_compte', { p_user: id });
+  if (error) return message('mc-' + id, traduire(error));
+  if (data === 'supprime') _comptes = _comptes.filter(x => x.id !== id);
+  else Object.assign(c, { nom: 'Compte supprimé', telephone: null, actif: false });
   admListeComptes();
 }
 
