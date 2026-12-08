@@ -439,7 +439,7 @@ async function cliAvisPro(proId) {
   const [{ data, error }, gal] = await Promise.all([
     db.from('avis').select('id, note, commentaire, reponse_pro, created_at')
       .eq('pro_id', proId).eq('masque', false).order('created_at', { ascending: false }).limit(50),
-    db.from('galerie').select('id, url, chemin').eq('pro_id', proId).order('created_at', { ascending: false })
+    db.from('galerie').select('id, url, url_mini').eq('pro_id', proId).order('created_at', { ascending: false })
   ]);
   if (error) return erreurEcran(error);
   const photos = gal.error ? [] : gal.data;
