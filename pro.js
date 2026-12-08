@@ -70,7 +70,7 @@ function espacePro() {
 async function proPlanning() {
   chargement();
   const moi = etat.profil.id;
-  const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif] = await Promise.all([
+  const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif, monPf] = await Promise.all([
     db.from('reservations')
       .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
       .eq('pro_id', moi).in('statut', ['en_attente', 'confirmee']).order('debut').limit(100),
@@ -78,12 +78,15 @@ async function proPlanning() {
     db.from('disponibilites').select('id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('sanctions_pro').select('*').eq('pro_id', moi).maybeSingle(),
     db.from('pros_notes').select('*').eq('pro_id', moi).maybeSingle(),
-    db.from('verifications_pro').select('*').eq('pro_id', moi).maybeSingle()
+    db.from('verifications_pro').select('*').eq('pro_id', moi).maybeSingle(),
+    typeof monPortefeuille === 'function' ? monPortefeuille().catch(() => null) : Promise.resolve(null)
   ]);
   if (rdv.error) return erreurEcran(rdv.error);
 
   const nomsLongueur = { courte: 'Courte', mi_longue: 'Mi-longue', longue: 'Longue', tres_longue: 'Très longue', extra_longue: 'Extra longue' };
-  let html = `<h2>Mon planning</h2>` + blocQualite(sanction.data, mesNotes.data)
+  let html = `<h2>Mon planning</h2>`
+    + (typeof blocPortefeuille === 'function' ? blocPortefeuille(monPf) : '')
+    + blocQualite(sanction.data, mesNotes.data)
     + (typeof blocVerification === 'function' && !maVerif.error ? blocVerification(maVerif.data) : '');
   const manque = [];
   if (!nbPresta.count) manque.push('<b>tes univers et tes prestations</b>');
@@ -223,7 +226,13 @@ async function proRepondre(id) {
 async function proStatut(id, statut) {
   if (statut === 'annulee' && !confirm('Annuler ce rendez-vous ? Le client le verra dans son espace.')) return;
   const { error } = await db.rpc('changer_statut', { p_reservation: id, p_statut: statut });
-  if (error) return message('m-' + id, traduire(error));
+  if (error) {
+    message('m-' + id, traduire(error));
+    if (/solde insuffisant/i.test(error.message || '') && typeof proPortefeuille === 'function') {
+      $('m-' + id).insertAdjacentHTML('beforeend', ` <button class="lien" style="margin:0" onclick="proPortefeuille()">Recharger mon porte-monnaie</button>`);
+    }
+    return;
+  }
   proPlanning();
 }
 
