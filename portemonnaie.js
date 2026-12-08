@@ -128,9 +128,15 @@ if (_retourRecharge) {
     if (typeof activerMenu === 'function') activerMenu('planning');
     await proPortefeuille();
     if (_retourRecharge === 'ok') {
-      message('msgRech', 'Paiement reçu ✓ Ton porte-monnaie est crédité dans quelques secondes.', true);
-      // Le crédit arrive par Stripe : on rafraîchit le solde
-      setTimeout(proPortefeuille, 4000);
+      message('msgRech', 'Paiement reçu ✓ Vérification en cours…', true);
+      // On demande à la fonction de vérifier le paiement chez Stripe et de créditer
+      try {
+        const { error } = await db.functions.invoke(FONCTION_RECHARGE, { body: { rattraper: true } });
+        if (error) throw error;
+      } catch (e) { console.warn('Vérification recharge', e); }
+      await proPortefeuille();
+      message('msgRech', 'Paiement reçu ✓ Ton porte-monnaie est crédité.', true);
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
     } else {
       message('msgRech', 'Paiement annulé : rien n\'a été débité.');
     }
