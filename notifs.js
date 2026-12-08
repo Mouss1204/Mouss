@@ -14,7 +14,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 
 const ICONES_NOTIF = {
   reservation: '📅', confirmee: '✓', annulee: '✕', terminee: '★', message: '💬', proposition: '🕒',
-  avis: '★', reclamation: '⚠', reclamation_admin: '⚠', sanction: '⚠'
+  avis: '★', reclamation: '⚠', reclamation_admin: '⚠', sanction: '⚠', verification: '✓', verification_admin: '🪪'
 };
 let _nbNonLues = 0, _canalNotifs = null;
 
@@ -118,10 +118,12 @@ function allerNotif(n) {
   if (conv && n.reservation_id && typeof ouvrirConversation === 'function') return ouvrirConversation(n.reservation_id);
   if (role === 'admin') {
     if (n.type === 'reclamation_admin' && typeof admReclamations === 'function') { activerMenu('tableau'); return admReclamations(); }
+    if (n.type === 'verification_admin' && typeof admVerifications === 'function') { activerMenu('tableau'); return admVerifications(); }
     activerMenu('tableau'); return admTableau();
   }
   if (role === 'pro') {
     if (n.type === 'avis' && typeof proAvis === 'function') { activerMenu('planning'); return proAvis(); }
+    if (n.type === 'verification' && typeof proVerification === 'function') { activerMenu('planning'); return proVerification(); }
     activerMenu('planning'); return proPlanning();
   }
   if (typeof cliMesRdv === 'function') { activerMenu('rdv'); return cliMesRdv(); }
