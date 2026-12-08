@@ -18,7 +18,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .visionneuse button{position:absolute;top:14px;right:14px;background:none;border:1px solid var(--or);color:var(--or);width:44px;height:44px;font-size:1.2rem}
 </style>`);
 
-const PHOTOS_MAX = 8;
+let PHOTOS_MAX = 8; // 20 pour les pros Premium
 
 // ---------- Outils ----------
 // Lecture robuste : grandes photos (108 Mpx), format HEIC/HEIF des Samsung et iPhone
@@ -165,8 +165,12 @@ function voirPhoto(url) {
 // ---------- ESPACE PRO : mes photos ----------
 async function proPhotos() {
   chargement();
-  const { data, error } = await db.from('galerie').select('*').eq('pro_id', etat.profil.id).order('created_at', { ascending: false });
+  const [{ data, error }, ab] = await Promise.all([
+    db.from('galerie').select('*').eq('pro_id', etat.profil.id).order('created_at', { ascending: false }),
+    db.from('abonnements_pro').select('premium_jusqu').eq('pro_id', etat.profil.id).maybeSingle()
+  ]);
   if (error) return erreurEcran(error);
+  PHOTOS_MAX = ab && ab.data && ab.data.premium_jusqu && new Date(ab.data.premium_jusqu) > new Date() ? 20 : 8;
   window._mesPhotos = data;
   const p = etat.profil;
   afficher(`
