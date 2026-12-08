@@ -59,6 +59,42 @@ nav .in{display:flex;width:100%;max-width:520px}
 nav button{flex:1;background:none;border:none;color:var(--gris);padding:10px 0 12px;font-size:.7rem;cursor:pointer;font-family:inherit}
 nav button span{display:block;font-size:1.25rem;margin-bottom:2px}
 nav button.actif{color:var(--or)}
+/* Ordinateur, tablette : souris et clavier */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+@media (hover:hover){
+  .btn:hover{filter:brightness(1.08)}
+  .btn.contour:hover{background:rgba(201,164,76,.1)}
+  .carte.choix:hover{background:var(--noir3)}
+  nav button:hover{color:var(--creme)}
+  .lien:hover{opacity:.8}
+}
+#btnInstaller{display:none;background:var(--or);color:var(--noir);border:none;padding:6px 10px;margin-right:8px;font:600 .72rem 'Inter',sans-serif;cursor:pointer;letter-spacing:.5px}
+/* Petits téléphones : en-tête compact */
+@media (max-width:480px){
+  header{padding:12px 14px}
+  .logo{font-size:1.15rem;letter-spacing:3px}
+  .slogan{font-size:.5rem;letter-spacing:2px;white-space:nowrap}
+  #btnInstaller,#btnLangue,#btnCloche{padding:5px 7px!important;margin-right:5px!important}
+  #btnSortie{font-size:0;padding:5px 9px}
+  #btnSortie::after{content:'⏻';font-size:.95rem}
+}
+/* Tablette */
+@media (min-width:768px){
+  .app,nav .in{max-width:760px}
+  main{padding:32px 28px}
+  header{padding:16px 28px}
+  .logo{font-size:1.6rem}
+  h2{font-size:1.8rem}
+  .galerie{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .stats{grid-template-columns:repeat(4,1fr)!important}
+  .grille3{gap:12px!important}
+  .actions .btn{padding:13px;font-size:.75rem}
+}
+/* Ordinateur */
+@media (min-width:1100px){
+  .app,nav .in{max-width:880px}
+  body{font-size:17px}
+}
 </style>
 </head>
 <body>
@@ -66,7 +102,8 @@ nav button.actif{color:var(--or)}
 <div class="app">
   <header>
     <div><div class="logo">MOUSS</div><div class="slogan">Beauté du Monde</div></div>
-    <button id="btnSortie" onclick="deconnexion()">Déconnexion</button>
+    <div style="display:flex;align-items:center"><button id="btnInstaller">Installer</button>
+    <button id="btnSortie" onclick="deconnexion()" title="Déconnexion" aria-label="Déconnexion">Déconnexion</button></div>
   </header>
   <main id="vue"><div class="chargement">Chargement…</div></main>
 </div>
@@ -82,5 +119,19 @@ nav button.actif{color:var(--or)}
 <script src="notifs.js"></script>
 <script src="live.js"></script>
 <script src="langues.js"></script>
+<script>
+// Bouton « Installer » : Android, Windows, Mac, Chromebook (Chrome ou Edge)
+let _invite = null;
+const _btnInst = document.getElementById('btnInstaller');
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); _invite = e; _btnInst.style.display = 'inline-block'; });
+_btnInst.onclick = async () => {
+  if (!_invite) return;
+  _invite.prompt();
+  try { await _invite.userChoice; } catch (e) {}
+  _invite = null;
+  _btnInst.style.display = 'none';
+};
+addEventListener('appinstalled', () => { _btnInst.style.display = 'none'; });
+</script>
 </body>
 </html>
