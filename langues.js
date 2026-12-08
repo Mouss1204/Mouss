@@ -278,6 +278,8 @@ const EN_PHRASES = {
   'Afficher le mot de passe': 'Show password',
   "Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi.": 'Your photos are automatically made lighter on your phone before upload.',
   'Maximum 8 photos dans ta galerie. Supprimes-en une pour en ajouter une autre.': 'Maximum 8 photos in your gallery. Delete one to add another.',
+  'Photo illisible': 'Unreadable photo', 'format inconnu': 'unknown format',
+  "Essaie une autre photo ou une capture d'écran.": 'Try another photo or a screenshot.', 'Format HEIC impossible à lire.': 'Cannot read HEIC format.',
   // Mots courants dans les phrases
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
