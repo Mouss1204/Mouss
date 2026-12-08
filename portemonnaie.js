@@ -93,12 +93,47 @@ async function proPortefeuille() {
     <p class="doux" style="font-size:.75rem;margin-top:14px">Le solde sert uniquement à payer les services Mouss. Si tu quittes Mouss, ton solde restant t'est remboursé sur demande à ${esc(CONFIG.contactEmail)}.</p>`);
 }
 
-function proRecharger() {
+// Recharge par carte : page de paiement sécurisée Stripe, puis retour dans Mouss
+async function proRecharger() {
   const min = Math.max(1, convertir(RECHARGE_MIN));
   const montant = Number(String($('mRech').value).replace(',', '.'));
   if (!(montant >= min)) return message('msgRech', `Le minimum est de ${fmtPrix(min)}.`);
-  // La recharge par carte arrive avec Stripe ; en attendant, par virement
-  message('msgRech', `Bientôt par carte bancaire. En attendant, contacte ${CONFIG.contactEmail} pour recharger ${fmtPrix(montant)} par virement : ton solde sera crédité dès réception.`, true);
+  message('msgRech', 'Ouverture du paiement sécurisé…', true);
+  try {
+    const { data, error } = await db.functions.invoke('recharge', { body: { montant } });
+    if (error) {
+      let texte = error.message;
+      try { const j = await error.context.json(); if (j && j.erreur) texte = j.erreur; } catch (e) {}
+      throw new Error(texte);
+    }
+    if (!data || !data.url) throw new Error('Paiement indisponible pour le moment.');
+    location.href = data.url;
+  } catch (e) {
+    message('msgRech', `${traduire(e)} Tu peux aussi recharger par virement : contacte ${CONFIG.contactEmail}.`);
+  }
+}
+
+// Retour de la page de paiement Stripe
+const _retourRecharge = new URLSearchParams(location.search).get('recharge');
+if (_retourRecharge) {
+  let essais = 0;
+  const attendre = setInterval(async () => {
+    essais++;
+    if (!(etat && etat.profil && etat.profil.role === 'pro' && typeof db !== 'undefined')) {
+      if (essais > 40) clearInterval(attendre);
+      return;
+    }
+    clearInterval(attendre);
+    if (typeof activerMenu === 'function') activerMenu('planning');
+    await proPortefeuille();
+    if (_retourRecharge === 'ok') {
+      message('msgRech', 'Paiement reçu ✓ Ton porte-monnaie est crédité dans quelques secondes.', true);
+      // Le crédit arrive par Stripe : on rafraîchit le solde
+      setTimeout(proPortefeuille, 4000);
+    } else {
+      message('msgRech', 'Paiement annulé : rien n\'a été débité.');
+    }
+  }, 250);
 }
 
 async function proFormule(f) {
