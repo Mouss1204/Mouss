@@ -37,7 +37,7 @@ function espaceAdmin() {
 async function admTableau() {
   chargement();
   const debutMois = aujourdhui().slice(0, 8) + '01';
-  const [cl, pr, att, mois, recents, com, recl] = await Promise.all([
+  const [cl, pr, att, mois, recents, com, recl, verifs] = await Promise.all([
     db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'client'),
     db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'pro'),
     db.from('reservations').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente'),
@@ -46,7 +46,8 @@ async function admTableau() {
       .select('id, debut, prix, devise, statut, formule:formules(nom), prestation:prestations(nom), client:profiles!reservations_client_id_fkey(nom), pro:profiles!reservations_pro_id_fkey(nom)')
       .order('created_at', { ascending: false }).limit(20),
     db.rpc('commissions_du_mois', { p_mois: aujourdhui() }),
-    db.from('reclamations').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente')
+    db.from('reclamations').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente'),
+    db.from('verifications_pro').select('pro_id', { count: 'exact', head: true }).eq('statut', 'en_attente')
   ]);
   if (recents.error) return erreurEcran(recents.error);
   const parDevise = {};
@@ -63,6 +64,10 @@ async function admTableau() {
     <div class="carte choix" onclick="admReclamations()" style="${recl.count ? 'border-left-color:var(--rouge)' : ''}">
       <h3>⚠ Réclamations et avis</h3>
       <p class="doux">${recl.count ? `<b style="color:var(--rouge)">${recl.count} réclamation(s) à traiter</b>` : 'Aucune réclamation en attente'} · modérer les avis</p>
+    </div>
+    <div class="carte choix" onclick="admVerifications()" style="${verifs.count ? 'border-left-color:var(--orange)' : ''}">
+      <h3>Vérifications d'identité</h3>
+      <p class="doux">${verifs.count ? `<b style="color:var(--orange)">${verifs.count} pièce(s) à vérifier</b>` : 'Aucune pièce en attente'}</p>
     </div>
     <div class="carte choix" onclick="admPhotos()">
       <h3>Photos des pros</h3>
