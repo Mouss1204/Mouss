@@ -1,4 +1,14 @@
 // ===== MOUSS — Beauté du Monde : DÉMARRAGE, COMPTES, PROFIL =====
+document.head.insertAdjacentHTML('beforeend', `<style>
+.choixRole{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.carteRole{display:block;border:1px solid #444;padding:12px;cursor:pointer;text-transform:none;letter-spacing:0;opacity:1;margin:0}
+.carteRole input{display:none}
+.carteRole b{display:block;color:var(--creme);font-size:.95rem}
+.carteRole span{display:block;color:var(--gris);font-size:.78rem;margin-top:2px}
+.carteRole:has(input:checked){border-color:var(--or);background:rgba(201,164,76,.12)}
+.carteRole:has(input:checked) b{color:var(--or)}
+</style>`);
+
 
 const vue = document.getElementById('vue');
 const etat = { session: null, profil: null };
@@ -201,6 +211,14 @@ function formConnexion() {
 function formInscription() {
   return `
     <form onsubmit="sInscrire(event)">
+      <label>Je m'inscris en tant que</label>
+      <div class="choixRole">
+        <label class="carteRole"><input type="radio" name="roleInscr" value="client" checked>
+          <b>Cliente / Client</b><span>Je réserve des prestations</span></label>
+        <label class="carteRole"><input type="radio" name="roleInscr" value="pro">
+          <b>Pro de la beauté</b><span>Je propose mes prestations</span></label>
+      </div>
+      <p class="doux" style="font-size:.8rem;margin:6px 0 0">Tu pourras changer plus tard dans ton profil.</p>
       <label>Nom complet</label>
       <input type="text" id="nom" autocomplete="name" required>
       <label>Téléphone</label>
@@ -243,7 +261,8 @@ async function sInscrire(e) {
     email: $('email').value.trim(),
     password: $('mdp').value,
     options: {
-      data: { nom: $('nom').value.trim(), telephone: $('tel').value.trim(), pays: $('pays').value, langue: $('langue').value, cgu_acceptees_le: new Date().toISOString() },
+      data: { nom: $('nom').value.trim(), telephone: $('tel').value.trim(), pays: $('pays').value, langue: $('langue').value, cgu_acceptees_le: new Date().toISOString(),
+        role_souhaite: (document.querySelector('input[name="roleInscr"]:checked') || {}).value === 'pro' ? 'pro' : null },
       emailRedirectTo: location.origin + location.pathname
     }
   });
@@ -339,6 +358,19 @@ async function changerSession(session, forcer = false) {
     return afficher(`
       <div class="carte"><h3>Compte désactivé</h3>
       <p class="doux">Contacte-nous : ${esc(CONFIG.contactEmail)}</p></div>`);
+  }
+
+  // Inscrit comme pro : on passe le compte en pro à la première connexion
+  const meta = (session.user && session.user.user_metadata) || {};
+  if (meta.role_souhaite === 'pro' && data.role === 'client') {
+    const r = await db.rpc('devenir_pro');
+    await db.auth.updateUser({ data: { role_souhaite: null } });
+    if (!r.error) {
+      const p2 = await db.from('profiles').select('*').eq('id', session.user.id).single();
+      if (p2.data) { data.role = p2.data.role; etat.profil = p2.data; }
+    }
+  } else if (meta.role_souhaite && data.role !== 'client') {
+    db.auth.updateUser({ data: { role_souhaite: null } });
   }
 
   if (typeof demarrerNotifs === 'function') demarrerNotifs();
