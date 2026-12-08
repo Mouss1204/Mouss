@@ -4,6 +4,7 @@
 // La commission est prise dans le porte-monnaie quand le pro accepte un rendez-vous.
 
 const RECHARGE_MIN = 1; // en euros, converti dans la devise du pro
+const FONCTION_RECHARGE = 'bright-api'; // adresse réelle de la fonction « recharge » dans Supabase
 const LIB_MOUV = { recharge: 'Recharge', commission: 'Commission', remboursement: 'Remboursement', premium: 'Premium', ajustement: 'Correction' };
 
 function badgePremium(notes) {
@@ -100,7 +101,7 @@ async function proRecharger() {
   if (!(montant >= min)) return message('msgRech', `Le minimum est de ${fmtPrix(min)}.`);
   message('msgRech', 'Ouverture du paiement sécurisé…', true);
   try {
-    const { data, error } = await db.functions.invoke('recharge', { body: { montant } });
+    const { data, error } = await db.functions.invoke(FONCTION_RECHARGE, { body: { montant } });
     if (error) {
       let texte = error.message;
       try { const j = await error.context.json(); if (j && j.erreur) texte = j.erreur; } catch (e) {}
