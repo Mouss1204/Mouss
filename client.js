@@ -427,7 +427,7 @@ async function cliChoisirPro() {
     if (r.error) return erreurEcran(r.error);
     if (!n.error) (n.data || []).forEach(x => { notes[x.pro_id] = x; });
     // Pros suspendus retirés ; recommandés en premier ; sanctionnés en dernier
-    const rang = p => { const x = notes[p.id]; return !x ? 1 : x.recommande ? 0 : x.en_bas ? 2 : 1; };
+    const rang = p => { const x = notes[p.id]; return !x ? 2 : x.en_bas ? 3 : x.premium ? 0 : x.recommande ? 1 : 2; };
     pros = r.data.filter(p => !(notes[p.id] && notes[p.id].suspendu))
       .sort((a, b) => rang(a) - rang(b) || Number((notes[b.id] || {}).note_moyenne || 0) - Number((notes[a.id] || {}).note_moyenne || 0));
   }
@@ -442,7 +442,8 @@ async function cliChoisirPro() {
   if (moi.lat != null) {
     if (_rayon) pros = pros.filter(p => dist[p.id] != null && dist[p.id] <= _rayon);
     const bas = p => (notes[p.id] && notes[p.id].en_bas) ? 1 : 0;
-    pros.sort((a, b) => bas(a) - bas(b) || (dist[a.id] ?? 1e9) - (dist[b.id] ?? 1e9));
+    const prem = p => (notes[p.id] && notes[p.id].premium) ? 0 : 1;
+    pros.sort((a, b) => bas(a) - bas(b) || prem(a) - prem(b) || (dist[a.id] ?? 1e9) - (dist[b.id] ?? 1e9));
   }
   _prosListe = {};
   const deps = await Promise.all(pros.map(p => moi.lat != null
@@ -492,6 +493,7 @@ async function cliChoisirPro() {
             </div>
           </div>
           ${f.notes && f.notes.recommande ? `<span class="recommande">✦ PRO RECOMMANDÉ</span>` : ''}
+          ${typeof badgePremium === 'function' ? badgePremium(f.notes) : ''}
           ${typeof badgeVerifie === 'function' ? badgeVerifie(f.notes) : ''}
           ${f.notes && f.notes.nb_avis
             ? `<p style="margin-top:4px"><span class="etoiles">${etoiles(f.notes.note_moyenne)}</span> <span class="doux" style="font-size:.85rem">${String(f.notes.note_moyenne).replace('.', ',')} · ${f.notes.nb_avis} avis</span>
@@ -523,6 +525,7 @@ async function cliAvisPro(proId) {
       ${typeof avatarHtml === 'function' ? avatarHtml(pro.photo_url, pro.nom, true) : ''}
       <div><h2 style="margin:0">${esc(pro.nom || 'Coiffeur Mouss')}</h2>
       ${pro.ville ? `<p class="doux" style="font-size:.85rem">${esc(pro.ville)}</p>` : ''}
+      ${typeof badgePremium === 'function' ? badgePremium(pro.notes) : ''}
       ${typeof badgeVerifie === 'function' ? badgeVerifie(pro.notes) : ''}</div>
     </div>
     ${pro.bio ? `<p class="doux">${esc(pro.bio)}</p>` : ''}
