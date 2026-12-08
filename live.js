@@ -48,8 +48,27 @@ function esc(t) {
   return String(t ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
-function afficher(html) { vue.innerHTML = html; window.scrollTo(0, 0); }
-function chargement(t = 'Chargement…') { afficher(`<div class="chargement">${t}</div>`); }
+// Affichage fluide : l'écran actuel reste visible (légèrement atténué) pendant le chargement ;
+// le message « Chargement… » n'apparaît que si ça dure plus de 0,25 s.
+let _minuteurChargement = null, _enChargement = false;
+function afficher(html) {
+  clearTimeout(_minuteurChargement);
+  _enChargement = false;
+  vue.classList.remove('occupe');
+  vue.innerHTML = html;
+  vue.classList.remove('apparait'); void vue.offsetWidth; vue.classList.add('apparait');
+  window.scrollTo(0, 0);
+}
+function chargement(t = 'Chargement…') {
+  clearTimeout(_minuteurChargement);
+  _enChargement = true;
+  vue.classList.add('occupe');
+  _minuteurChargement = setTimeout(() => {
+    if (!_enChargement) return;
+    vue.classList.remove('occupe');
+    vue.innerHTML = `<div class="chargement">${t}</div>`;
+  }, 250);
+}
 function message(id, texte, ok = false) {
   const el = $(id);
   if (!el) return;
@@ -116,21 +135,38 @@ const PAYS_SECOURS = [
   ['TR', 'Turquie', 'TRY'], ['BR', 'Brésil', 'BRL'], ['AE', 'Émirats arabes unis', 'AED']
 ].map(([code, nom, devise]) => ({ code, nom, devise }));
 
+function appliquerReferentiels(pays, devises) {
+  PAYS = pays && pays.length ? pays : PAYS_SECOURS;
+  if (devises && devises.length) {
+    DEVISES = {};
+    devises.forEach(x => { DEVISES[x.code] = x; });
+  }
+  if (!DEVISES.EUR) DEVISES.EUR = { code: 'EUR', nom: 'Euro', taux_eur: 1 };
+}
 async function chargerReferentiels() {
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem('mouss-ref') || 'null'); } catch (e) {}
+  if (cache && cache.pays) {
+    appliquerReferentiels(cache.pays, cache.devises);
+    chargerReferentielsReseau(); // rafraîchi sans faire attendre
+    return;
+  }
+  await chargerReferentielsReseau();
+}
+async function chargerReferentielsReseau() {
   try {
     const [p, d] = await Promise.all([
       db.from('pays').select('*').order('nom'),
       db.from('devises').select('*')
     ]);
-    PAYS = !p.error && p.data && p.data.length ? p.data : PAYS_SECOURS;
-    if (!d.error && d.data && d.data.length) {
-      DEVISES = {};
-      d.data.forEach(x => { DEVISES[x.code] = x; });
+    const pays = !p.error ? p.data : null, devises = !d.error ? d.data : null;
+    appliquerReferentiels(pays, devises);
+    if (pays && pays.length) {
+      try { localStorage.setItem('mouss-ref', JSON.stringify({ t: Date.now(), pays, devises })); } catch (e) {}
     }
   } catch (e) {
-    PAYS = PAYS_SECOURS;
+    if (!PAYS.length) appliquerReferentiels(null, null);
   }
-  if (!DEVISES.EUR) DEVISES.EUR = { code: 'EUR', nom: 'Euro', taux_eur: 1 };
 }
 function maDevise() {
   return (etat.profil && etat.profil.devise) || 'EUR';
@@ -524,7 +560,7 @@ async function changerRole(fonction) {
 function erreurImprevue(err) {
   console.error(err);
   const texte = err && (err.message || err.reason && err.reason.message) || String(err);
-  if (vue && vue.querySelector('.chargement')) {
+  if (vue && (_enChargement || vue.querySelector('.chargement'))) {
     afficher(`<div class="carte"><h3>Un problème est survenu</h3>
       <p class="doux">${esc(texte)}</p>
       <button class="btn contour" onclick="location.reload()">Recharger</button></div>`);
@@ -555,10 +591,81 @@ if (typeof supabase === 'undefined') {
   });
 }
 
-// ---------- Service worker ----------
+// ---------- Service worker et mises à jour automatiques ----------
+// À chaque nouvelle version publiée (sw.js + version.json), l'appli déjà ouverte ou
+// installée le détecte : bandeau « Mettre à jour ». Passé le délai indiqué dans
+// version.json (30 jours par défaut), la mise à jour devient obligatoire.
+const MAJ_REPORT = 24 * 3600 * 1000; // « Plus tard » : on redemande 24 h après
+let _majVue = false;
+
+async function lireVersion() {
+  try {
+    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
+function appliquerMaj() {
+  try { localStorage.removeItem('mouss-maj-reporte'); } catch (e) {}
+  location.reload();
+}
+
+function reporterMaj() {
+  try { localStorage.setItem('mouss-maj-reporte', String(Date.now())); } catch (e) {}
+  const b = document.getElementById('bandeauMaj');
+  if (b) b.remove();
+}
+
+async function proposerMaj() {
+  if (_majVue) return;
+  const v = await lireVersion() || {};
+  const publiee = v.publiee_le ? new Date(v.publiee_le + 'T00:00:00') : new Date();
+  const limite = new Date(publiee.getTime() + (Number(v.delai_jours) || 30) * 86400000);
+  const obligatoire = new Date() > limite;
+  let reporte = 0;
+  try { reporte = Number(localStorage.getItem('mouss-maj-reporte') || 0); } catch (e) {}
+  if (!obligatoire && Date.now() - reporte < MAJ_REPORT) return;
+  _majVue = true;
+  const notes = v.notes ? `<p style="font-size:.8rem;opacity:.85;margin-top:4px">${esc(v.notes)}</p>` : '';
+  const d = document.createElement('div');
+  d.id = 'bandeauMaj';
+  if (obligatoire) {
+    d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px';
+    d.innerHTML = `<div class="carte" style="max-width:420px;text-align:center">
+        <h3 style="color:var(--or)">Mise à jour obligatoire</h3>
+        <p class="doux" style="margin-top:6px">Une nouvelle version de Mouss est disponible depuis plus de ${Number(v.delai_jours) || 30} jours. Mets à jour pour continuer.</p>${notes}
+        <button class="btn" onclick="appliquerMaj()">Mettre à jour</button></div>`;
+  } else {
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:90px;z-index:999;max-width:520px;margin:0 auto';
+    d.innerHTML = `<div class="carte" style="box-shadow:0 8px 24px rgba(0,0,0,.6);margin:0">
+        <h3 style="color:var(--or)">✦ Nouvelle version de Mouss</h3>${notes}
+        <p class="doux" style="font-size:.78rem;margin-top:4px">Obligatoire à partir du ${limite.toLocaleDateString('fr-FR')}.</p>
+        <div class="actions"><button class="btn" onclick="appliquerMaj()">Mettre à jour</button>
+        <button class="btn contour" onclick="reporterMaj()">Plus tard</button></div></div>`;
+  }
+  document.body.appendChild(d);
+}
+
 if ('serviceWorker' in navigator) {
+  const dejaControle = !!navigator.serviceWorker.controller;
+  let majEnAttente = false;
+  // Mise à jour silencieuse : si l'appli est en arrière-plan, on recharge sans rien demander
+  // au retour de l'utilisateur ; s'il est en train de l'utiliser, on lui propose le bandeau.
+  const saisieEnCours = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!dejaControle) return;
+    if (document.hidden) majEnAttente = true;
+    else proposerMaj();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && majEnAttente && !saisieEnCours()) location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js')
-      .catch(err => console.log('Service worker non activé :', err));
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      const chercher = () => reg.update().catch(() => {});
+      setInterval(chercher, 30 * 60 * 1000);            // toutes les 30 minutes
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) chercher(); });
+      window.addEventListener('online', chercher);
+    }).catch(err => console.log('Service worker non activé :', err));
   });
 }
