@@ -1,1 +1,1 @@
-{"version": "mouss-v32", "publiee_le": "2026-12-09", "delai_jours": 30, "notes": "Paiement par carte : compte pro corrigé."}
+{"version": "mouss-v33", "publiee_le": "2026-12-09", "delai_jours": 30, "notes": "Paiement par carte sans compte Stripe pour les pros."}
