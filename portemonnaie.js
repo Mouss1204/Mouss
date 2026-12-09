@@ -8,7 +8,7 @@ const FONCTION_RECHARGE = 'bright-api'; // adresse réelle de la fonction « rec
 const LIB_MOUV = { recharge: 'Recharge', commission: 'Commission', remboursement: 'Remboursement', premium: 'Premium', ajustement: 'Correction' };
 
 function badgePremium(notes) {
-  return notes && notes.premium ? `<span class="badge">✦ Premium</span>` : '';
+  return notes && notes.premium ? `<span class="badge" title="Pro abonné à Mouss : mis en avant dans les résultats">✦ Premium · mis en avant</span>` : '';
 }
 
 async function monPortefeuille() {
