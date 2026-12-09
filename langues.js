@@ -360,6 +360,39 @@ const EN_PHRASES = {
   'avis': 'reviews', 'Couleur :': 'Colour:', 'à': 'at', 'jusqu\'au': 'until'
 };
 
+// Ajouts : page d'accueil, fiche publique, parrainage, favoris, filtres, absences, statistiques
+Object.assign(EN_PHRASES, {
+  "Coiffure, ongles, cils, maquillage : toutes les textures, partout dans le monde.": 'Hair, nails, lashes, make-up: every texture, all over the world.',
+  "📲 Installe l'appli Mouss": '📲 Install the Mouss app',
+  "Une icône sur ton écran d'accueil, en plein écran, sans passer par un store.": 'An icon on your home screen, full screen, no app store needed.',
+  'Installer maintenant': 'Install now',
+  'Je suis cliente · Réserver': "I'm a client · Book", 'Je suis pro · Proposer mes prestations': "I'm a pro · Offer my services",
+  "J'ai déjà un compte · Se connecter": 'I already have an account · Log in',
+  'Nos univers': 'Our categories', 'Comment ça marche': 'How it works', 'Dernières réalisations': 'Latest work',
+  'Choisis ta prestation et ton pro près de chez toi : photos, avis et prix affichés.': 'Choose your service and a pro near you: photos, reviews and prices shown.',
+  'Réserve un créneau en quelques secondes. Le pro vient chez toi.': 'Book a slot in seconds. The pro comes to you.',
+  'Tu paies sur place, puis tu laisses ton avis.': 'You pay on the spot, then leave a review.',
+  'Code de parrainage (optionnel)': 'Referral code (optional)',
+  '← Découvrir Mouss': '← Discover Mouss', 'Partager cette fiche': 'Share this profile', 'Partager': 'Share',
+  'Ajouter à mes favoris': 'Add to my favourites', 'Dans mes favoris': 'In my favourites', '♥ Mes pros favoris': '♥ My favourite pros',
+  'Recommandés': 'Recommended', 'Plus proches': 'Nearest', 'Prix croissant': 'Lowest price', 'Mieux notés': 'Top rated',
+  "Dispo aujourd'hui": 'Available today', '4★ et +': '4★ and up', '♥ Favoris': '♥ Favourites',
+  'Aucun pro ne correspond à ces filtres.': 'No pro matches these filters.',
+  'Réservation avec le pro choisi ·': 'Booking with the chosen pro ·', 'voir tous les pros': 'see all pros',
+  'Cliente absente': 'Client no-show', '↻ Reprendre rendez-vous': '↻ Book again', 'Absence signalée par le coiffeur': 'No-show reported by the stylist',
+  '🔗 Mon lien Mouss': '🔗 My Mouss link',
+  'Mets-le dans ta bio Instagram, TikTok ou WhatsApp : tes clientes voient tes photos, tes avis et réservent directement.': 'Put it in your Instagram, TikTok or WhatsApp bio: clients see your photos and reviews and book directly.',
+  '🎁 Parrainage': '🎁 Referrals', 'Ton code :': 'Your code:',
+  'Invite tes proches à découvrir Mouss avec ton code.': 'Invite your friends to discover Mouss with your code.',
+  '📊 Statistiques': '📊 Statistics', '📊 Statistiques du mois': '📊 This month\'s statistics',
+  'Inscrits, rendez-vous, absences, commissions et Premium du mois': 'Sign-ups, appointments, no-shows, commissions and Premium this month',
+  '📍 Je suis arrivé': "📍 I've arrived", 'Annuler ce rendez-vous': 'Cancel this appointment', 'Motif (obligatoire)': 'Reason (required)',
+  'Précision (optionnel)': 'Details (optional)', "Confirmer l'annulation": 'Confirm cancellation', 'Garder le rendez-vous': 'Keep the appointment',
+  'Empêchement personnel': 'Personal reason', 'Maladie ou urgence': 'Illness or emergency', 'Cliente injoignable': 'Client unreachable',
+  'Adresse erronée ou introuvable': 'Wrong or unknown address', 'Demande de la cliente': "Client's request", 'Autre': 'Other',
+  'Localisation en cours…': 'Locating…', '🛡 Suivi et fraudes': '🛡 Monitoring and fraud'
+});
+
 // ---------- Glossaire beauté (noms du catalogue) ----------
 // Ajouts : formules à 50 %, adresse en 3 champs, photos, déconnexion
 Object.assign(EN_EXACT, {
