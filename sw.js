@@ -1,7 +1,7 @@
 // ===== MOUSS — Beauté du Monde : SERVICE WORKER =====
 // Change la version à chaque mise à jour de l'appli (mouss-v2, mouss-v3...)
 // et mets à jour version.json (même numéro, date du jour) : les appareils sont prévenus.
-const VERSION = 'mouss-v27';
+const VERSION = 'mouss-v30';
 
 // Fichiers fixes uniquement : aucune donnée personnelle
 const FICHIERS = [
@@ -94,4 +94,29 @@ self.addEventListener('fetch', event => {
   if (!FICHIERS.includes(chemin)) return;
 
   event.respondWith(reseauRapide(req, chemin));
+});
+
+// ---------- Notifications sur le téléphone, même appli fermée ----------
+self.addEventListener('push', event => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { titre: 'Mouss', texte: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(d.titre || 'Mouss', {
+    body: d.texte || '',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    tag: d.id ? 'mouss-' + d.id : undefined,
+    data: { url: './index.html' },
+    vibrate: [120, 60, 120]
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const fenetres = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const f of fenetres) {
+      if ('focus' in f) { f.postMessage({ type: 'notif-ouverte' }); return f.focus(); }
+    }
+    return self.clients.openWindow((event.notification.data && event.notification.data.url) || './index.html');
+  })());
 });
