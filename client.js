@@ -759,8 +759,9 @@ async function cliMesRdv() {
       </div>
       <p class="doux" style="text-transform:capitalize">${fmtJour(r.debut)} à ${fmtHeure(r.debut)}</p>
       ${det ? `<p class="doux" style="font-size:.9rem">${det}</p>` : ''}
-      <p class="doux">avec ${esc(r.pro && r.pro.nom)}${r.statut === 'confirmee' && r.pro && r.pro.telephone
-        ? ` · <a href="tel:${esc(r.pro.telephone)}" style="color:var(--or)">${esc(r.pro.telephone)}</a>` : ''}</p>
+      <p class="doux">avec ${esc(r.pro && r.pro.nom)}${r.statut === 'confirmee' && r.pro && r.pro.telephone ? ' · ' + esc(r.pro.telephone) : ''}</p>
+      ${actif(r) && r.statut === 'confirmee' && r.pro && r.pro.telephone
+        ? `<a class="btn contour" style="display:inline-block;text-decoration:none;margin:8px 0 4px" href="tel:${esc(String(r.pro.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler ${esc(r.pro.nom || 'mon coiffeur')}</a>` : ''}
       <p class="statut-${r.statut}" style="font-size:.85rem;margin-top:4px">${libelle[r.statut]}</p>
       ${actif(r) ? `
         ${typeof ouvrirConversation === 'function'
