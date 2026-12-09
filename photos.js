@@ -136,19 +136,56 @@ async function envoyerFichier(blob, chemin) {
 async function envoyerPhoto(fichier, cote, dossier, avecMini) {
   const base = `${etat.profil.id}/${dossier}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const img = await ouvrirPhoto(fichier, cote);
-  let grand, petit;
+  let grand, petit, score = null;
   try {
+    // Détection automatique de nudité avant tout envoi
+    const s = await analyserNudite(img);
+    if (s) {
+      score = Math.round(Math.max(s.Porn || 0, s.Hentai || 0, (s.Sexy || 0) * 0.6) * 100) / 100;
+      if ((s.Porn || 0) + (s.Hentai || 0) >= 0.5 || (s.Sexy || 0) >= 0.85) {
+        db.rpc('verifier_texte', { p_texte: '[photo refusée automatiquement]', p_contexte: 'photo' }).then(() => {}, () => {});
+        throw new Error("Photo refusée : contenu inapproprié détecté (nudité). Seules les photos de ton visage et de ton travail (coiffure, ongles, cils, maquillage) sont acceptées.");
+      }
+    }
     grand = await versJpeg(img, cote, 0.75);
     if (avecMini) petit = await versJpeg(img, 400, 0.7);
   } finally { if (img.close) img.close(); }
   const chemin = base + '.jpg';
-  if (!avecMini) return { chemin, url: await envoyerFichier(grand, chemin) };
+  if (!avecMini) return { chemin, url: await envoyerFichier(grand, chemin), score_nsfw: score };
   const chemin_mini = base + '-mini.jpg';
   // Les deux envois partent en même temps : plus rapide
   const [a, b] = await Promise.allSettled([envoyerFichier(grand, chemin), envoyerFichier(petit, chemin_mini)]);
-  if (a.status === 'fulfilled' && b.status === 'fulfilled') return { chemin, url: a.value, chemin_mini, url_mini: b.value };
+  if (a.status === 'fulfilled' && b.status === 'fulfilled') return { chemin, url: a.value, chemin_mini, url_mini: b.value, score_nsfw: score };
   db.storage.from('photos').remove([chemin, chemin_mini]);
   throw (a.status === 'rejected' ? a.reason : b.reason);
+}
+
+// ---------- Détection de nudité sur le téléphone (modèle NSFWJS, chargé seulement à l'envoi d'une photo) ----------
+let _modeleNsfw = null;
+function chargerScript(src) {
+  return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+}
+async function modeleNsfw() {
+  if (_modeleNsfw) return _modeleNsfw;
+  if (!window.tf) await chargerScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4/dist/tf.min.js');
+  if (!window.nsfwjs) await chargerScript('https://cdn.jsdelivr.net/npm/nsfwjs@4.4.0/dist/browser/nsfwjs.min.js');
+  _modeleNsfw = await window.nsfwjs.load();
+  return _modeleNsfw;
+}
+async function analyserNudite(img) {
+  try {
+    const m = await Promise.race([modeleNsfw(), new Promise((_, ko) => setTimeout(() => ko(new Error('délai')), 25000))]);
+    const c = document.createElement('canvas');
+    c.width = c.height = 224;
+    c.getContext('2d').drawImage(img, 0, 0, 224, 224);
+    const res = await m.classify(c);
+    const s = {};
+    res.forEach(x => { s[x.className] = x.probability; });
+    return s;
+  } catch (e) {
+    console.warn('Analyse photo indisponible : validation manuelle seulement', e);
+    return null; // la photo reste de toute façon en attente de validation par l'équipe
+  }
 }
 
 function cheminsDe(p) {
@@ -170,7 +207,8 @@ function galerieHtml(photos, suppression) {
   if (!photos || !photos.length) return '';
   return `<div class="galerie">${photos.map(p => `
     <figure>
-      <img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
+      <img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')" ${p.statut === 'en_attente' ? 'style="opacity:.45"' : ''}>
+      ${p.statut === 'en_attente' ? '<span style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.75);color:var(--or);font-size:.65rem;text-align:center;padding:3px">⏳ En attente de validation</span>' : ''}
       ${suppression ? `<button class="suppr" title="Supprimer" onclick="${suppression}(${p.id})">✕</button>` : ''}
     </figure>`).join('')}</div>`;
 }
@@ -203,7 +241,8 @@ async function proPhotos() {
       ${avatarHtml(p.photo_url, p.nom, true)}
       <div style="flex:1">
         <p class="doux" style="font-size:.85rem">Une photo nette de ton visage, souriante, en bonne lumière. Les clientes la voient quand elles choisissent leur coiffeur.</p>
-        ${p.photo_url ? `<button class="lien" style="color:var(--rouge);margin:6px 0 0" onclick="proRetirerAvatar()">Retirer ma photo</button>` : ''}
+        ${p.photo_attente ? `<p class="orange" style="font-size:.8rem;margin-top:6px">⏳ Nouvelle photo envoyée, en attente de validation par l'équipe Mouss.</p>` : ''}
+        ${p.photo_url || p.photo_attente ? `<button class="lien" style="color:var(--rouge);margin:6px 0 0" onclick="proRetirerAvatar()">Retirer ma photo</button>` : ''}
       </div>
     </div>
     <label class="boutonFichier">📷 ${p.photo_url ? 'Changer ma photo de profil' : 'Ajouter ma photo de profil'}
@@ -213,7 +252,7 @@ async function proPhotos() {
 
     <div class="jour">Mes réalisations (${data.length}/${PHOTOS_MAX})</div>
     <p class="doux" style="font-size:.85rem">Montre tes plus belles coiffures, poses d'ongles ou de cils. Uniquement ton propre travail, avec l'accord de tes clientes si leur visage se voit.</p>
-    <p class="doux" style="font-size:.75rem">Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi.</p>
+    <p class="doux" style="font-size:.75rem">Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi, puis vérifiées par l'équipe Mouss avant d'être visibles (nudité et contenus choquants interdits).</p>
     ${data.length < PHOTOS_MAX ? `
       <label class="boutonFichier">＋ Ajouter des photos (${PHOTOS_MAX - data.length} restantes)
         <input type="file" accept="image/*" multiple onchange="proAjouterPhotos(this, ${PHOTOS_MAX - data.length})">
@@ -229,13 +268,14 @@ async function proChangerAvatar(input) {
   try { f._copie = await copierFichier(f); } catch (e) {}
   message('msgAvatar', 'Envoi de la photo…', true);
   try {
-    const ancien = cheminDepuisUrl(etat.profil.photo_url);
+    const ancienneAttente = cheminDepuisUrl(etat.profil.photo_attente);
     const { url } = await envoyerPhoto(f, 300, 'profil', false);
-    const { data, error } = await db.from('profiles').update({ photo_url: url }).eq('id', etat.profil.id).select().single();
+    const { data, error } = await db.from('profiles').update({ photo_attente: url }).eq('id', etat.profil.id).select().single();
     if (error) throw error;
     etat.profil = data;
-    if (ancien) db.storage.from('photos').remove([ancien]);
-    proPhotos();
+    if (ancienneAttente) db.storage.from('photos').remove([ancienneAttente]);
+    await proPhotos();
+    message('msgAvatar', 'Photo envoyée ✓ Elle sera visible après validation par l\'équipe Mouss.', true);
   } catch (e) {
     message('msgAvatar', traduire(e));
   }
@@ -243,11 +283,11 @@ async function proChangerAvatar(input) {
 
 async function proRetirerAvatar() {
   if (!confirm('Retirer ta photo de profil ?')) return;
-  const ancien = cheminDepuisUrl(etat.profil.photo_url);
-  const { data, error } = await db.from('profiles').update({ photo_url: null }).eq('id', etat.profil.id).select().single();
+  const anciens = [cheminDepuisUrl(etat.profil.photo_url), cheminDepuisUrl(etat.profil.photo_attente)].filter(Boolean);
+  const { error } = await db.rpc('retirer_ma_photo');
   if (error) return message('msgAvatar', traduire(error));
-  etat.profil = data;
-  if (ancien) db.storage.from('photos').remove([ancien]);
+  etat.profil.photo_url = null; etat.profil.photo_attente = null;
+  if (anciens.length) db.storage.from('photos').remove(anciens);
   proPhotos();
 }
 
@@ -283,21 +323,52 @@ async function proSupprimerPhoto(id) {
   proPhotos();
 }
 
-// ---------- ADMIN : modération des photos ----------
+// ---------- ADMIN : modération des photos (validation avant publication) ----------
 async function admPhotos() {
   chargement();
-  const [gal, profils] = await Promise.all([
-    db.from('galerie').select('id, chemin, url, chemin_mini, url_mini, created_at, pro:profiles!galerie_pro_id_fkey(nom)').order('created_at', { ascending: false }).limit(60),
-    db.from('profiles').select('id, nom, photo_url').not('photo_url', 'is', null).order('created_at', { ascending: false }).limit(60)
+  const [gal, attente, profils, avatars] = await Promise.all([
+    db.from('galerie').select('id, chemin, url, chemin_mini, url_mini, created_at, statut, score_nsfw, pro_id, pro:profiles!galerie_pro_id_fkey(nom)').eq('statut', 'valide').order('created_at', { ascending: false }).limit(60),
+    db.from('galerie').select('id, chemin, url, chemin_mini, url_mini, created_at, statut, score_nsfw, pro_id, pro:profiles!galerie_pro_id_fkey(nom)').eq('statut', 'en_attente').order('score_nsfw', { ascending: false, nullsFirst: true }).limit(100),
+    db.from('profiles').select('id, nom, photo_url').not('photo_url', 'is', null).order('created_at', { ascending: false }).limit(60),
+    db.from('profiles').select('id, nom, photo_url, photo_attente').not('photo_attente', 'is', null).limit(100)
   ]);
   if (gal.error) return erreurEcran(gal.error);
-  window._admPhotos = gal.data || [];
+  window._admPhotos = [...(gal.data || []), ...(attente.data || [])];
+  const alerte = sc => sc == null ? '<span class="fourchette">analyse auto indisponible</span>'
+    : sc >= 0.3 ? `<span class="rouge">⚠ risque ${Math.round(sc * 100)} %</span>` : `<span class="vert">✓ ${Math.round(sc * 100)} %</span>`;
+  const nbAttente = (attente.data || []).length + (avatars.data || []).length;
   afficher(`
     <button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
     <h2>Photos</h2>
-    <p class="doux" style="font-size:.85rem;margin-bottom:10px">Retire toute photo inappropriée, volée ou sans rapport avec la beauté. Touche une photo pour l'agrandir.</p>
+    <p class="doux" style="font-size:.85rem;margin-bottom:10px">Protocole : chaque photo est d'abord analysée automatiquement sur le téléphone (nudité refusée d'office), puis reste invisible tant que tu ne l'as pas validée. Refuse toute photo de nudité, choquante, volée ou sans rapport avec la beauté.</p>
 
-    <div class="jour">Photos de profil</div>
+    <div class="sous">⏳ À valider (${nbAttente})</div>
+    ${(avatars.data || []).map(p => `
+      <div class="carte">
+        <div style="display:flex;gap:12px;align-items:center">
+          <img class="avatar" src="${esc(p.photo_attente)}" alt="" onclick="voirPhoto('${esc(p.photo_attente)}')">
+          <div style="flex:1"><h3>${esc(p.nom || '—')}</h3><p class="doux" style="font-size:.8rem">Nouvelle photo de profil</p></div>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="admModererAvatar('${p.id}', true)">✓ Valider</button>
+          <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="admModererAvatar('${p.id}', false)">✕ Refuser</button>
+        </div>
+      </div>`).join('')}
+    ${(attente.data || []).map(p => `
+      <div class="carte">
+        <div style="display:flex;gap:12px;align-items:center">
+          <img src="${esc(p.url_mini || p.url)}" alt="" style="width:90px;height:90px;object-fit:cover" onclick="voirPhoto('${esc(p.url)}')">
+          <div style="flex:1"><h3>${esc(p.pro && p.pro.nom || '')}</h3><p style="font-size:.8rem">${alerte(p.score_nsfw)}</p>
+            <button class="lien" style="margin:4px 0 0" onclick="admProfil('${p.pro_id}')">Voir le profil</button></div>
+        </div>
+        <div class="actions">
+          <button class="btn" onclick="admModererPhoto(${p.id}, true)">✓ Valider</button>
+          <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="admModererPhoto(${p.id}, false)">✕ Refuser</button>
+        </div>
+      </div>`).join('')}
+    ${nbAttente ? '' : '<p class="doux">Aucune photo en attente ✓</p>'}
+
+    <div class="jour">Photos de profil publiées</div>
     ${(profils.data || []).map(p => `
       <div class="ligne">
         <img class="avatar" src="${esc(p.photo_url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.photo_url)}')">
@@ -305,14 +376,30 @@ async function admPhotos() {
         <button class="lien" style="margin:0;color:var(--rouge)" onclick="admRetirerAvatar('${p.id}')">Retirer</button>
       </div>`).join('') || '<p class="doux">Aucune photo de profil.</p>'}
 
-    <div class="jour">Réalisations récentes</div>
+    <div class="jour">Réalisations publiées</div>
     ${(gal.data || []).length ? `<div class="galerie">${gal.data.map(p => `
       <figure>
         <img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="voirPhoto('${esc(p.url)}')">
         <button class="suppr" title="Supprimer" onclick="admSupprimerPhoto(${p.id})">✕</button>
         <figcaption class="doux" style="font-size:.65rem;position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.7);padding:2px 4px">${esc(p.pro && p.pro.nom || '')}</figcaption>
-      </figure>`).join('')}</div>` : '<p class="doux">Aucune réalisation pour le moment.</p>'}
+      </figure>`).join('')}</div>` : '<p class="doux">Aucune réalisation publiée.</p>'}
     <div class="msg" id="msgPh"></div>`);
+}
+
+async function admModererPhoto(id, ok) {
+  if (!ok && !confirm('Refuser et supprimer cette photo ? Le pro sera prévenu.')) return;
+  const { data, error } = await db.rpc('moderer_photo', { p_id: id, p_valide: ok });
+  if (error) return message('msgPh', traduire(error));
+  if (data && data.chemins) db.storage.from('photos').remove(data.chemins.filter(Boolean));
+  admPhotos();
+}
+async function admModererAvatar(id, ok) {
+  if (!ok && !confirm('Refuser cette photo de profil ? Le compte sera prévenu.')) return;
+  const { data, error } = await db.rpc('moderer_avatar', { p_user: id, p_valide: ok });
+  if (error) return message('msgPh', traduire(error));
+  const vieux = data && cheminDepuisUrl(ok ? data.ancienne : data.refusee);
+  if (vieux) db.storage.from('photos').remove([vieux]);
+  admPhotos();
 }
 
 async function admRetirerAvatar(id) {
