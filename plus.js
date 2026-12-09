@@ -941,8 +941,8 @@ async function proRetirerOption(id, prestationId) {
 // =====================================================================
 // Temps réel, notifications téléphone, paiement carte, agenda, admin global
 // =====================================================================
-const FONCTION_PUSH = 'push';            // nom de la fonction « push » dans Supabase
-const FONCTION_PAIEMENTS = 'paiements';  // nom de la fonction « paiements » dans Supabase
+const FONCTION_PUSH = 'quick-service';     // adresse réelle de la fonction « push » dans Supabase
+const FONCTION_PAIEMENTS = 'rapid-endpoint'; // adresse réelle de la fonction « paiements » dans Supabase
 
 async function appelFonction(nom, corps) {
   const { data, error } = await db.functions.invoke(nom, { body: corps });
