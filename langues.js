@@ -361,6 +361,31 @@ const EN_PHRASES = {
 };
 
 // ---------- Glossaire beauté (noms du catalogue) ----------
+// Ajouts : formules à 50 %, adresse en 3 champs, photos, déconnexion
+Object.assign(EN_EXACT, {
+  'Numéro et rue': 'Street and number', 'Code postal': 'Postcode', 'Ville': 'City',
+  'Mon adresse professionnelle': 'My business address', 'Mon adresse (pour les rendez-vous)': 'My address (for appointments)',
+  'Réduction (0 à 50 %)': 'Discount (0 to 50%)', 'Ou fixe directement le prix de ta formule': 'Or set your package price directly',
+  'Réduction suggérée (0 à 50 %)': 'Suggested discount (0 to 50%)', 'Autres prestations': 'Other services',
+  'Préparation de la photo…': 'Preparing the photo…'
+});
+Object.assign(EN_PHRASES, {
+  "Compose tes formules avec toute la gamme de tes univers, fixe ton prix (jusqu'à 50 % de réduction) et offre des options si tu le souhaites.": 'Build your packages from the full range of your categories, set your price (up to 50% off) and offer extras if you like.',
+  "Coche au moins deux prestations. Pour celles que tu ne proposes pas encore, indique ton prix (sinon le prix conseillé s'applique) : elles seront aussi ajoutées à ta fiche.": "Tick at least two services. For those you don't offer yet, enter your price (otherwise the suggested price applies): they will also be added to your profile.",
+  "Choisis d'abord tes univers dans l'onglet": 'First choose your categories in the tab',
+  'Indique ton adresse complète : rue, code postal et ville.': 'Enter your full address: street, postcode and city.',
+  'Adresse introuvable : vérifie la rue, le code postal et la ville.': 'Address not found: check the street, postcode and city.',
+  'Indique ton adresse de départ : rue, code postal et ville.': 'Enter your starting address: street, postcode and city.',
+  'La réduction doit être entre 0 et 50 %.': 'The discount must be between 0 and 50%.',
+  'Réduction entre 0 et 50 %.': 'Discount between 0 and 50%.',
+  "⚠ Important : renseigne ton adresse complète. Elle sert à calculer les distances et assure la traçabilité de tes prestations.": '⚠ Important: enter your full address. It is used to calculate distances and keeps your services traceable.',
+  "📞 Important : tes clientes pourront t'appeler une fois leur rendez-vous confirmé.": '📞 Important: your clients will be able to call you once their appointment is confirmed.',
+  "📞 Ton coiffeur pourra t'appeler au sujet de ton rendez-vous.": '📞 Your stylist will be able to call you about your appointment.',
+  "Profil enregistré. Pense à compléter ton adresse : c'est important.": 'Profile saved. Remember to complete your address: it matters.',
+  'Indique au moins ta ville de départ (et de préférence ta rue et ton code postal).': 'Enter at least your starting city (ideally your street and postcode too).'
+});
+Object.assign(EN_EXACT, { '📞 Appeler': '📞 Call' });
+
 const EN_GLOSSAIRE = {
   'Soin du visage': 'Facial', 'Soins du visage': 'Facials', 'Soin profond': 'Deep treatment', 'Soin': 'Treatment', 'Soins': 'Treatments',
   'Nattes collées': 'Cornrows', 'Nattes': 'Plaits', 'Tresses collées': 'Cornrow braids', 'Tresses africaines': 'African braids',
