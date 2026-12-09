@@ -1044,11 +1044,11 @@ function blocPaiementCarte() {
     const { data: c } = await db.from('comptes_stripe').select('paiements_ok, virements_ok, complet').eq('pro_id', etat.profil.id).maybeSingle();
     z.innerHTML = c && c.paiements_ok ? `
       <h3>💳 Paiement par carte activé</h3>
-      <p class="doux" style="font-size:.85rem">Tes clientes peuvent payer par carte. L'argent arrive sur ton compte de paiement, puis sur ta carte ou ton compte bancaire.</p>
-      <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mes paiements et retirer mon argent</button>`
+      <p class="doux" style="font-size:.85rem">Tes clientes peuvent payer par carte. L'argent est versé automatiquement sur ton compte bancaire.</p>
+      <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mon argent reçu par carte</button>`
       : `
       <h3>💳 Accepte la carte bancaire</h3>
-      <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Ouverture gratuite et sécurisée avec Stripe (pièce d'identité et coordonnées bancaires demandées par Stripe, jamais par Mouss). Seuls les frais de Stripe sont déduits de chaque paiement carte (environ 1,5 % + 0,25 € en Europe).</p>
+      <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Activation gratuite en 3 minutes, <b>sans créer de compte Stripe</b> : un seul formulaire sécurisé (identité + IBAN), obligatoire par la loi pour recevoir des paiements. Mouss ne voit jamais tes coordonnées bancaires. Seuls les frais de Stripe sont déduits de chaque paiement carte (environ 1,5 % + 0,25 € en Europe).</p>
       <button class="btn" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'ouverture de mon compte' : 'Activer le paiement par carte'}</button>`;
   }, 0);
   return `<div class="carte" id="blocCarte"><p class="doux">Chargement…</p></div>`;
@@ -1057,9 +1057,36 @@ async function ouvrirCompteStripe() {
   try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'onboarding' }); location.href = url; }
   catch (e) { alert(traduire(e)); }
 }
+async function retraitInstantane() {
+  if (!confirm("Virer maintenant tout ton argent disponible sur ta carte ou ton compte ? (frais Stripe d'environ 1 %)")) return;
+  try {
+    const d = await appelFonction(FONCTION_PAIEMENTS, { action: 'retrait_instantane' });
+    alert(`⚡ Virement instantané de ${fmtPrix(d.montant, d.devise)} lancé : il arrive dans quelques minutes.`);
+    ouvrirTableauStripe();
+  } catch (e) { alert(traduire(e)); }
+}
+
+// Argent reçu par carte : solde et virements, affichés dans Mouss (pas de compte Stripe à gérer pour le pro)
 async function ouvrirTableauStripe() {
-  try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'tableau' }); window.open(url, '_blank'); }
-  catch (e) { alert(traduire(e)); }
+  chargement();
+  let d;
+  try { d = await appelFonction(FONCTION_PAIEMENTS, { action: 'tableau' }); }
+  catch (e) { return erreurEcran(e); }
+  const somme = l => (l || []).map(x => fmtPrix(x.montant, x.devise)).join(' + ') || fmtPrix(0);
+  const statuts = { paid: 'versé', pending: 'en cours', in_transit: 'en route vers ta banque', failed: 'échoué', canceled: 'annulé' };
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="proPlanning()">← Planning</button>
+    <h2>💳 Mon argent reçu par carte</h2>
+    <div class="carte centre">
+      <p class="doux">Disponible</p><p class="prix" style="font-size:2rem">${somme(d.disponible)}</p>
+      <p class="fourchette">En cours d'arrivée : ${somme(d.en_attente)}</p>
+    </div>
+    <button class="btn" onclick="retraitInstantane()">⚡ Recevoir maintenant (virement instantané)</button>
+    <p class="fourchette" style="margin-top:6px">Arrive en quelques minutes, même le week-end. Petits frais Stripe (environ 1 %) déduits du montant. Disponible si ta banque l'accepte.</p>
+    <p class="doux" style="font-size:.85rem;margin-top:10px">Sinon, l'argent est versé <b>automatiquement et gratuitement</b> sur ton compte bancaire, en général sous 2 à 7 jours.</p>
+    <div class="sous">Derniers virements</div>
+    ${(d.virements || []).map(v => `<div class="ligne"><span class="nom">${new Date(v.date).toLocaleDateString('fr-FR')}<br><span class="fourchette">${statuts[v.statut] || v.statut}</span></span><span class="prix">${fmtPrix(v.montant, v.devise)}</span></div>`).join('') || '<p class="doux">Aucun virement pour le moment.</p>'}
+    <button class="btn contour" style="margin-top:14px" onclick="ouvrirCompteStripe()">Modifier mon IBAN ou mes informations</button>`);
 }
 // Retour de Stripe (ouverture de compte ou paiement)
 const _retourConnect = _params.get('connect');
