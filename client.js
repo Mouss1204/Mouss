@@ -648,11 +648,14 @@ async function cliChargerOptions() {
     $('cOptions').innerHTML = `<label>Options proposées par ${esc((resa.pro.nom || 'le pro').split(' ')[0])}</label>` +
       data.options.map(o => `<label class="optFourn"><input type="checkbox" data-id="${o.id}" data-prix="${o.prix}" onchange="cliMajOptions()"> ${esc(o.nom)} (+${fmtPrix(o.prix, dv)})</label>`).join('');
   }
-  if (data.carte && $('cPaiement')) {
-    $('cPaiement').innerHTML = `
+  if ($('cPaiement')) {
+    const especes = data.especes !== false, carte = !!data.carte;
+    resa.modePaiement = especes ? 'especes' : 'carte';
+    $('cPaiement').innerHTML = especes && carte ? `
       <label>Paiement</label>
-      <label class="optFourn"><input type="radio" name="modePaie" checked onchange="resa.modePaiement = 'especes'"> En espèces le jour du rendez-vous</label>
-      <label class="optFourn"><input type="radio" name="modePaie" onchange="resa.modePaiement = 'carte'"> 💳 Par carte bancaire (après confirmation du pro)</label>`;
+      <label class="optFourn"><input type="radio" name="modePaie" checked onchange="resa.modePaiement = 'especes'"> 💶 En espèces le jour du rendez-vous</label>
+      <label class="optFourn"><input type="radio" name="modePaie" onchange="resa.modePaiement = 'carte'"> 💳 Par carte bancaire (après confirmation du pro)</label>`
+      : `<label>Paiement</label><p class="doux" style="font-size:.88rem">${carte ? '💳 Ce pro accepte uniquement la carte bancaire (tu paies après sa confirmation).' : '💶 Ce pro accepte uniquement les espèces, le jour du rendez-vous.'}</p>`;
   }
   if (data.regles && $('cRegles')) {
     resa.regles = data.regles;
