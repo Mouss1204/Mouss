@@ -390,7 +390,27 @@ Object.assign(EN_PHRASES, {
   'Précision (optionnel)': 'Details (optional)', "Confirmer l'annulation": 'Confirm cancellation', 'Garder le rendez-vous': 'Keep the appointment',
   'Empêchement personnel': 'Personal reason', 'Maladie ou urgence': 'Illness or emergency', 'Cliente injoignable': 'Client unreachable',
   'Adresse erronée ou introuvable': 'Wrong or unknown address', 'Demande de la cliente': "Client's request", 'Autre': 'Other',
-  'Localisation en cours…': 'Locating…', '🛡 Suivi et fraudes': '🛡 Monitoring and fraud'
+  'Localisation en cours…': 'Locating…', '🛡 Suivi et fraudes': '🛡 Monitoring and fraud',
+  "Chaque pro fixe son prix selon la longueur : tu le verras à l'étape suivante.": 'Each pro sets their own price by length: you will see it in the next step.',
+  'Bientôt': 'Soon', '🔒 Porte-monnaie': '🔒 Wallet', 'Déverrouiller': 'Unlock', 'Mot de passe incorrect.': 'Wrong password.',
+  "Pour ta sécurité, confirme ton mot de passe avant d'accéder à ton porte-monnaie.": 'For your security, confirm your password to open your wallet.',
+  "⏳ Nouvelle photo envoyée, en attente de validation par l'équipe Mouss.": '⏳ New photo sent, awaiting approval by the Mouss team.',
+  '⏳ En attente de validation': '⏳ Awaiting approval',
+  'Mes prix selon la longueur (vide = calcul automatique à partir de ton prix mi-longue)': 'My prices by length (empty = calculated from your mid-length price)',
+  'Mes créations': 'My creations', '＋ Créer une prestation': '＋ Create a service', 'Créer une prestation': 'Create a service',
+  'Modifier ma prestation': 'Edit my service', 'Nom de la prestation': 'Service name', 'Catégorie': 'Category', 'Durée (minutes)': 'Duration (minutes)',
+  'Photo (choisie parmi tes réalisations validées)': 'Photo (chosen from your approved work)', 'Sans photo': 'No photo', 'Créer la prestation': 'Create the service',
+  'Options': 'Options', '＋ options': '＋ options', 'Terminé': 'Done', 'En savoir plus': 'Learn more', 'Choisir': 'Choose', 'Voir toute sa carte': 'See all services',
+  "J'ai lu et j'accepte ces règles": 'I have read and accept these rules', 'Lis et accepte les règles du pro pour réserver.': "Read and accept the pro's rules to book.",
+  'Mes règles (affichées avant chaque réservation)': 'My rules (shown before each booking)', 'La cliente devra les accepter avant de réserver.': 'Clients must accept them before booking.',
+  'Pour qui ?': 'For whom?', 'Toutes les prestations': 'All services', 'Créer et activer la formule': 'Create and activate the package',
+  '🔔 Ne rate aucun rendez-vous': '🔔 Never miss an appointment', 'Activer les notifications': 'Turn on notifications',
+  'Reçois tout de suite sur ton téléphone les nouvelles réservations, confirmations, messages et rappels, même appli fermée.': 'Get new bookings, confirmations, messages and reminders on your phone instantly, even when the app is closed.',
+  '💳 Accepte la carte bancaire': '💳 Accept card payments', 'Activer le paiement par carte': 'Turn on card payments', '💳 Paiement par carte activé': '💳 Card payments on',
+  'Voir mes paiements et retirer mon argent': 'See my payments and withdraw', 'Paiement': 'Payment', 'En espèces le jour du rendez-vous': 'In cash on the day',
+  '💳 Par carte bancaire (après confirmation du pro)': '💳 By card (after the pro confirms)', '🚗 Je suis en route': "🚗 I'm on my way", '📅 Ajouter à mon agenda': '📅 Add to my calendar',
+  '✨ Inspirations': '✨ Inspiration', 'Découvrir Mouss ›': 'Discover Mouss ›', '📋 Toutes les réservations': '📋 All bookings', '🗂 Journal des consultations': '🗂 Access log',
+  '💶 Paiement en espèces': '💶 Cash payment', 'Payé par carte': 'Paid by card', 'À payer par carte': 'To pay by card'
 });
 
 // ---------- Glossaire beauté (noms du catalogue) ----------
