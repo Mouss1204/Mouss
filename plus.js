@@ -74,11 +74,35 @@ addEventListener('appinstalled', () => { const c = $('carteInstall'); if (c) c.r
 // ---------- Page d'accueil (visiteurs non connectés) ----------
 const _ecranConnexionBase = ecranConnexion;
 ecranConnexion = function (onglet) {
-  if (!onglet && _ficheLien) return ficheProPublique(_ficheLien);
-  if (!onglet) return vitrine();
-  _ecranConnexionBase(onglet);
-  if (onglet === 'inscription') completerInscription();
+  // Connexion obligatoire avant tout : inscription si on arrive par un lien, sinon connexion
+  const ong = onglet || (_ficheLien || (function () { try { return localStorage.getItem('mouss-parrain'); } catch (e) { return null; } })() ? 'inscription' : 'connexion');
+  _ecranConnexionBase(ong);
+  if (ong === 'inscription') completerInscription();
+  const vue = $('vue');
+  if (!vue) return;
+  vue.insertAdjacentHTML('afterbegin', `
+    <div id="banniereFiche"></div>
+    ${carteInstaller()}`);
+  vue.insertAdjacentHTML('beforeend', `<div class="centre" style="margin-top:18px"><button class="lien" onclick="vitrine()">Découvrir Mouss ›</button></div>`);
+  if (_ficheLien) db.rpc('fiche_pro', { p_lien: _ficheLien }).then(({ data }) => {
+    if (data && $('banniereFiche')) $('banniereFiche').innerHTML = `
+      <div class="carte" style="border-left-color:var(--or);display:flex;gap:12px;align-items:center">
+        ${typeof avatarHtml === 'function' ? avatarHtml(data.photo_url, data.nom) : ''}
+        <p class="doux" style="flex:1">Crée ton compte ou connecte-toi pour réserver avec <b style="color:var(--or)">${esc(data.nom || 'ce pro')}</b>.</p>
+      </div>`;
+  });
 };
+
+// Installation proposée dès le premier toucher sur la page (les navigateurs exigent un geste de l'utilisateur)
+let _installProposee = false;
+document.addEventListener('click', e => {
+  if (_installProposee || estInstallee()) return;
+  if (e.target.closest && e.target.closest('input, textarea, select')) return;
+  if (typeof _invite !== 'undefined' && _invite) {
+    _installProposee = true;
+    try { _invite.prompt(); _invite.userChoice.then(() => { _invite = null; const b = $('btnInstaller'); if (b) b.style.display = 'none'; }); } catch (err) {}
+  }
+}, true);
 
 function vitrine() {
   menu(null);
@@ -138,7 +162,7 @@ function completerInscription() {
 
 // ---------- Fiche publique d'un pro (?pro=…) ----------
 async function ficheProPublique(lien, connecte) {
-  if (!connecte) { menu(null); $('btnSortie').style.display = 'none'; }
+  if (!connecte) { _ficheLien = lien; try { localStorage.setItem('mouss-fiche', lien); } catch (e) {} return ecranConnexion('inscription'); }
   chargement();
   const { data: f, error } = await db.rpc('fiche_pro', { p_lien: lien });
   if (connecte) oublierFiche();
@@ -151,18 +175,25 @@ async function ficheProPublique(lien, connecte) {
   const prixDe = p => p.prix != null ? Number(p.prix) : convertir(p.prix_base, dv);
   const client = connecte && etat.profil && etat.profil.role === 'client';
   const url = lienSite() + '?pro=' + encodeURIComponent(f.lien || f.id);
-  let cat = '';
-  const prestas = (f.prestations || []).map(p => {
-    const titre = p.categorie !== cat ? `<div class="jour">${esc(p.categorie || '')}</div>` : '';
-    cat = p.categorie;
-    return titre + `
-      <div class="carte ${client ? 'choix' : ''}" ${client ? `onclick="cliReserverChez('${f.id}', ${p.id})"` : ''}>
-        <div style="display:flex;justify-content:space-between;gap:10px">
-          <h3>${esc(p.nom)}</h3><span class="prix">${p.prix != null ? '' : 'dès '}${fmtPrix(prixDe(p), dv)}</span>
-        </div>
-        <p class="doux" style="font-size:.85rem">${p.duree} min${client ? ' · touche pour réserver' : ''}</p>
-      </div>`;
-  }).join('');
+  // Carte du pro façon « menu » : catégories repliables, photo, description, options
+  const parCat = {};
+  (f.prestations || []).forEach(p => { (parCat[p.categorie || 'Prestations'] = parCat[p.categorie || 'Prestations'] || []).push(p); });
+  const prestas = Object.entries(parCat).map(([cat, liste], i) => `
+    <details class="bloc" ${i < 2 ? 'open' : ''}><summary>${esc(cat)} · ${liste.length}</summary><div class="contenu">
+      ${liste.map(p => `
+        <div class="carte" style="margin:8px 0">
+          <div style="display:flex;gap:12px;align-items:center">
+            ${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" style="width:64px;height:64px;object-fit:cover;flex-shrink:0" onclick="voirPhoto('${esc(p.photo_url)}')">` : ''}
+            <div style="flex:1"><h3 style="margin:0">${esc(p.nom)}${p.perso ? ' <span class="badge" style="font-size:.6rem">création</span>' : ''}</h3>
+              <p class="doux" style="font-size:.85rem">${p.duree >= 60 ? Math.floor(p.duree / 60) + 'h' + (p.duree % 60 ? String(p.duree % 60).padStart(2, '0') : '') : p.duree + ' min'} · <b class="prix">${p.selon_longueur ? 'dès ' : ''}${fmtPrix(prixDe(p), dv)}</b></p></div>
+            ${client ? `<button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="cliReserverChez('${f.id}', ${p.id})">Choisir</button>` : ''}
+          </div>
+          ${p.description || (p.options || []).length ? `<details style="margin-top:6px"><summary class="lien" style="cursor:pointer;font-size:.85rem">En savoir plus</summary>
+            ${p.description ? `<p class="doux" style="font-size:.85rem;margin-top:6px">${esc(p.description)}</p>` : ''}
+            ${(p.options || []).length ? `<p class="fourchette" style="margin-top:6px">Options : ${p.options.map(o => esc(o.nom) + ' (+' + fmtPrix(o.prix, dv) + ')').join(' · ')}</p>` : ''}
+          </details>` : ''}
+        </div>`).join('')}
+    </div></details>`).join('');
   afficher(`
     ${connecte ? retour('Accueil', "oublierFiche(); activerMenu('reserver'); cliReserver()") : `<button class="lien" style="margin:0 0 12px" onclick="oublierFiche(); vitrine()">← Découvrir Mouss</button>`}
     <div style="display:flex;gap:16px;align-items:center;margin-bottom:6px">
@@ -182,6 +213,7 @@ async function ficheProPublique(lien, connecte) {
     ${(f.photos || []).length && typeof galerieHtml === 'function' ? `<div class="jour">Réalisations</div>${galerieHtml(f.photos)}` : ''}
     <div class="sous">Prestations</div>
     ${prestas || '<p class="doux">Aucune prestation pour le moment.</p>'}
+    ${f.regles ? `<div class="sous">Les règles de ${esc((f.nom || '').split(' ')[0] || 'ce pro')}</div><div class="carte"><p class="doux" style="white-space:pre-line;font-size:.88rem">${esc(f.regles)}</p></div>` : ''}
     ${(f.avis || []).length ? `<div class="jour">Avis</div>` + f.avis.map(a => `
       <div class="avisCarte"><span class="etoiles">${etoiles(a.note)}</span>
         <span class="doux" style="font-size:.75rem"> · ${new Date(a.created_at).toLocaleDateString('fr-FR')}</span>
@@ -203,7 +235,12 @@ async function cliReserverChez(proId, prestationId) {
     if (error) return erreurEcran(error);
     _catalogue = data; _catalogueLe = Date.now();
   }
-  const p = _catalogue.find(x => x.id === prestationId);
+  let p = _catalogue.find(x => x.id === prestationId);
+  if (!p) {
+    // Prestation créée par le pro (hors catalogue)
+    const r = await db.from('prestations').select('*').eq('id', prestationId).maybeSingle();
+    if (r.data) { p = r.data; _catalogue.push(p); }
+  }
   if (!p) return alert("Cette prestation n'est plus proposée.");
   oublierFiche();
   activerMenu('reserver');
@@ -485,6 +522,7 @@ async function proConfirmerAnnulation(id) {
   const motif = $('motif-' + id).value + ($('motifTxt-' + id).value.trim() ? ' : ' + $('motifTxt-' + id).value.trim() : '');
   const { error } = await db.rpc('annuler_avec_motif', { p_reservation: id, p_motif: motif });
   if (error) return alert(traduire(error));
+  if (typeof rembourserSiPaye === 'function') rembourserSiPaye(id);
   if (typeof proPlanning === 'function') proPlanning();
 }
 
@@ -584,4 +622,635 @@ async function admRembourser(id) {
   const { error } = await db.rpc('admin_rembourser_commission', { p_reservation: id });
   if (error) return message('ms-' + id, traduire(error));
   admSuivi();
+}
+
+// ---------- Admin : profil complet d'un compte ----------
+async function admProfil(id) {
+  chargement();
+  const [p, gal, av, rdvC, rdvP, sanc, bloq, pm] = await Promise.all([
+    db.from('profiles').select('*').eq('id', id).maybeSingle(),
+    db.from('galerie').select('id, chemin, chemin_mini, url, url_mini, statut, score_nsfw').eq('pro_id', id).order('created_at', { ascending: false }),
+    db.from('avis').select('note, commentaire, created_at, masque').eq('pro_id', id).order('created_at', { ascending: false }).limit(10),
+    db.from('reservations').select('id', { count: 'exact', head: true }).eq('client_id', id),
+    db.from('reservations').select('id', { count: 'exact', head: true }).eq('pro_id', id),
+    db.from('sanctions_pro').select('*').eq('pro_id', id).maybeSingle(),
+    db.from('messages_bloques').select('categorie, contexte, contenu, created_at').eq('auteur_id', id).order('created_at', { ascending: false }).limit(10),
+    db.from('portefeuilles').select('solde').eq('pro_id', id).maybeSingle()
+  ]);
+  if (p.error || !p.data) return erreurEcran(p.error || new Error('Compte introuvable.'));
+  const c = p.data;
+  window._admPhotos = gal.data || [];
+  const avis = av.data || [];
+  const moy = avis.length ? (avis.reduce((s, a) => s + a.note, 0) / avis.length).toFixed(1).replace('.', ',') : null;
+  const suspendu = sanc.data && sanc.data.suspendu_jusqu && new Date(sanc.data.suspendu_jusqu) > new Date();
+  const ligne = (t, v) => v ? `<p class="doux" style="font-size:.85rem"><b style="color:var(--blanc)">${t} :</b> ${v}</p>` : '';
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="admComptes()">← Comptes</button>
+    <div style="display:flex;gap:14px;align-items:center">
+      ${typeof avatarHtml === 'function' ? avatarHtml(c.photo_url, c.nom, true) : ''}
+      <div><h2 style="margin:0">${esc(c.nom || 'Sans nom')}</h2>
+        <p class="doux">${c.role === 'pro' ? 'Pro' : c.role === 'admin' ? 'Administrateur' : 'Cliente / client'} · ${c.actif ? '<span class="vert">actif</span>' : '<span class="rouge">désactivé</span>'}${suspendu ? ' · <span class="rouge">suspendu</span>' : ''}</p></div>
+    </div>
+    ${c.photo_attente ? `<div class="carte" style="border-left-color:var(--orange)"><p class="doux">⏳ Photo de profil en attente :</p>
+      <img class="avatar" src="${esc(c.photo_attente)}" onclick="voirPhoto('${esc(c.photo_attente)}')">
+      <div class="actions"><button class="btn" onclick="admModererAvatar('${c.id}', true).then(() => admProfil('${c.id}'))">✓ Valider</button>
+      <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="admModererAvatar('${c.id}', false).then(() => admProfil('${c.id}'))">✕ Refuser</button></div></div>` : ''}
+    <div class="carte">
+      ${ligne('Inscrit le', new Date(c.created_at).toLocaleDateString('fr-FR'))}
+      ${ligne('Téléphone', esc(c.telephone || ''))}
+      ${ligne('Adresse', esc([c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')))}
+      ${ligne('Pays', esc(c.pays || ''))}
+      ${ligne('Univers', esc((c.univers || []).join(', ')))}
+      ${ligne('Présentation', esc(c.bio || ''))}
+      ${ligne('Rendez-vous', `${rdvC.count || 0} comme cliente · ${rdvP.count || 0} comme pro`)}
+      ${pm.data ? ligne('Porte-monnaie', fmtPrix(pm.data.solde, c.devise || 'EUR')) : ''}
+      ${moy ? ligne('Note', `${moy} / 5 (${avis.length} avis récents)`) : ''}
+      ${c.code_parrain ? ligne('Code parrainage', esc(c.code_parrain)) : ''}
+    </div>
+    <div class="actions">
+      <button class="btn contour" onclick="admEcrire('${c.id}')">✉ Écrire</button>
+      ${c.role !== 'admin' ? `<button class="btn contour" style="${c.actif ? 'border-color:var(--rouge);color:var(--rouge)' : ''}" onclick="admBasculerActif('${c.id}', ${!c.actif})">${c.actif ? 'Désactiver' : 'Réactiver'}</button>` : ''}
+    </div>
+    ${(gal.data || []).length ? `<div class="sous">Photos (${gal.data.length})</div>` + gal.data.map(g => `
+      <div class="ligne">
+        <img src="${esc(g.url_mini || g.url)}" style="width:64px;height:64px;object-fit:cover" onclick="voirPhoto('${esc(g.url)}')">
+        <span class="nom fourchette">${g.statut === 'en_attente' ? '⏳ en attente' : '✓ publiée'}${g.score_nsfw != null ? ' · risque ' + Math.round(g.score_nsfw * 100) + ' %' : ''}</span>
+        ${g.statut === 'en_attente' ? `<button class="lien" style="margin:0" onclick="admModererPhoto(${g.id}, true)">Valider</button>` : ''}
+        <button class="lien" style="margin:0;color:var(--rouge)" onclick="admModererPhoto(${g.id}, false)">Refuser</button>
+      </div>`).join('') : ''}
+    ${(bloq.data || []).length ? `<div class="sous">Textes bloqués (${bloq.data.length})</div>` + bloq.data.map(b => `
+      <div class="avisCarte"><span class="rouge" style="font-size:.8rem">${esc(b.categorie)} · ${esc(b.contexte)} · ${new Date(b.created_at).toLocaleDateString('fr-FR')}</span>
+        <p style="margin-top:4px;font-size:.85rem">${esc(b.contenu)}</p></div>`).join('') : ''}
+    ${avis.length ? `<div class="sous">Avis reçus</div>` + avis.map(a => `
+      <div class="avisCarte"><span class="etoiles">${etoiles(a.note)}</span>${a.masque ? ' <span class="fourchette">(masqué)</span>' : ''}
+        ${a.commentaire ? `<p style="margin-top:4px">${esc(a.commentaire)}</p>` : ''}</div>`).join('') : ''}
+    <div class="msg" id="msgPh"></div>`);
+}
+async function admBasculerActif(id, actif) {
+  if (!confirm(actif ? 'Réactiver ce compte ?' : "Désactiver ce compte ? La personne ne pourra plus utiliser l'appli.")) return;
+  const { error } = await db.rpc('changer_actif', { p_user: id, p_actif: actif });
+  if (error) return alert(traduire(error));
+  admProfil(id);
+}
+
+// ---------- Admin : modération ----------
+async function admModeration() {
+  chargement();
+  const depuis = new Date(Date.now() - 14 * 86400000).toISOString();
+  const [ph, av, inscrits, bloq, mots] = await Promise.all([
+    db.from('galerie').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente'),
+    db.from('profiles').select('id', { count: 'exact', head: true }).not('photo_attente', 'is', null),
+    db.from('profiles').select('id, nom, role, ville, created_at').gte('created_at', depuis).order('created_at', { ascending: false }).limit(40),
+    db.from('messages_bloques').select('categorie, contexte, contenu, created_at, auteur_id, auteur:profiles(nom)').order('created_at', { ascending: false }).limit(50),
+    db.from('mots_interdits').select('mot, categorie').order('categorie').order('mot')
+  ]);
+  const attente = (ph.count || 0) + (av.count || 0);
+  const parCat = {};
+  (mots.data || []).forEach(m => { (parCat[m.categorie] = parCat[m.categorie] || []).push(m.mot); });
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
+    <h2>🧹 Modération</h2>
+    <div class="carte choix" onclick="admPhotos()" style="${attente ? 'border-left-color:var(--orange)' : ''}">
+      <h3>📷 Photos à valider : ${attente}</h3>
+      <p class="doux" style="font-size:.85rem">Aucune photo n'est visible avant ta validation.</p>
+    </div>
+
+    <div class="sous">Nouvelles inscriptions (14 jours)</div>
+    ${(inscrits.data || []).map(c => `
+      <div class="ligne" style="cursor:pointer" onclick="admProfil('${c.id}')">
+        <span class="nom">${esc(c.nom || 'Sans nom')}<br><span class="fourchette">${c.role === 'pro' ? 'Pro' : 'Cliente'}${c.ville ? ' · ' + esc(c.ville) : ''} · ${new Date(c.created_at).toLocaleDateString('fr-FR')}</span></span>
+        <span class="prix" style="font-size:.85rem">Voir ›</span>
+      </div>`).join('') || '<p class="doux">Aucune nouvelle inscription.</p>'}
+
+    <div class="sous">Textes bloqués</div>
+    <p class="fourchette">Ces textes n'ont jamais été livrés.</p>
+    ${(bloq.data || []).map(b => `
+      <div class="avisCarte" onclick="${b.auteur_id ? `admProfil('${b.auteur_id}')` : ''}" style="cursor:pointer">
+        <span class="rouge" style="font-size:.8rem">${esc(b.categorie)} · ${esc(b.contexte)} · ${esc(b.auteur && b.auteur.nom || '—')} · ${new Date(b.created_at).toLocaleDateString('fr-FR')}</span>
+        <p style="margin-top:4px;font-size:.85rem">${esc(b.contenu)}</p></div>`).join('') || '<p class="doux">Aucun texte bloqué ✓</p>'}
+
+    <div class="sous">Mots et expressions interdits</div>
+    <p class="fourchette">Détection automatique, même avec des fautes, des accents ou des chiffres à la place des lettres (« c0nnard »).</p>
+    <div class="lienBox">
+      <input id="motNouveau" placeholder="Mot ou expression">
+      <select id="motCat" style="width:auto;margin:0">
+        ${['insulte', 'racisme', 'haine', 'menace', 'sexuel', 'politique', 'arnaque'].map(c => `<option>${c}</option>`).join('')}
+      </select>
+      <button class="btn" onclick="admAjouterMot()">Ajouter</button>
+    </div>
+    <div class="msg" id="msgMot"></div>
+    ${Object.entries(parCat).map(([cat, liste]) => `
+      <details class="bloc"><summary>${esc(cat)} (${liste.length})</summary><div class="contenu">
+        ${liste.map(m => `<span class="puce" style="display:inline-block;margin:3px">${esc(m)} <a style="color:var(--rouge);cursor:pointer" onclick="admRetirerMot(this.dataset.m)" data-m="${esc(m)}">✕</a></span>`).join('')}
+      </div></details>`).join('')}`);
+}
+async function admAjouterMot() {
+  const mot = $('motNouveau').value.trim().toLowerCase();
+  if (mot.length < 2) return message('msgMot', 'Écris un mot (2 lettres minimum).');
+  const { error } = await db.from('mots_interdits').insert({ mot, categorie: $('motCat').value });
+  if (error) return message('msgMot', traduire(error));
+  admModeration();
+}
+async function admRetirerMot(mot) {
+  if (!confirm('Retirer « ' + mot + ' » de la liste ?')) return;
+  const { error } = await db.from('mots_interdits').delete().eq('mot', mot);
+  if (error) return alert(traduire(error));
+  admModeration();
+}
+
+// ---------- Sécurité du porte-monnaie : mot de passe demandé toutes les 12 heures ----------
+const VERROU_PM_HEURES = 12;
+function pmDeverrouille() {
+  try { return Date.now() - Number(localStorage.getItem('mouss-pm-ok-' + etat.profil.id) || 0) < VERROU_PM_HEURES * 3600000; } catch (e) { return false; }
+}
+if (typeof proPortefeuille === 'function') {
+  const _proPortefeuilleBase = proPortefeuille;
+  proPortefeuille = function () {
+    if (pmDeverrouille()) return _proPortefeuilleBase.apply(this, arguments);
+    afficher(`
+      <button class="lien" style="margin:0 0 12px" onclick="proPlanning()">← Planning</button>
+      <h2>🔒 Porte-monnaie</h2>
+      <p class="doux">Pour ta sécurité, confirme ton mot de passe avant d'accéder à ton porte-monnaie.</p>
+      <label>Mot de passe</label>
+      <input type="password" id="pmMdp" autocomplete="current-password" onkeydown="if (event.key === 'Enter') pmVerifier()">
+      <button class="btn" id="btnPm" onclick="pmVerifier()">Déverrouiller</button>
+      <div class="msg" id="msgPm"></div>`);
+    setTimeout(() => $('pmMdp') && $('pmMdp').focus(), 100);
+    window._pmSuite = () => _proPortefeuilleBase();
+  };
+}
+async function pmVerifier() {
+  const mdp = $('pmMdp').value;
+  if (!mdp) return message('msgPm', 'Écris ton mot de passe.');
+  const b = $('btnPm');
+  occupe(b, true, 'Vérification…');
+  const { data: u } = await db.auth.getUser();
+  const email = u && u.user && u.user.email;
+  const { error } = await db.auth.signInWithPassword({ email, password: mdp });
+  occupe(b, false, 'Déverrouiller');
+  if (error) return message('msgPm', 'Mot de passe incorrect.');
+  try { localStorage.setItem('mouss-pm-ok-' + etat.profil.id, String(Date.now())); } catch (e) {}
+  if (window._pmSuite) window._pmSuite();
+}
+
+// ---------- Ma carte : prestations créées par le pro ----------
+const PUBLICS_NOMS = { femme: 'Femme', homme: 'Homme', enfant: 'Enfant' };
+const UNIVERS_NOMS = { afro: 'Afro', white: 'White', mixte: 'Mixte' };
+function blocCreations() {
+  setTimeout(chargerCreations, 0);
+  return `
+    <div class="sous">Mes créations</div>
+    <p class="doux" style="font-size:.85rem">Une coiffure qui n'est pas dans la liste ? Coiffure sud-africaine, création unique… Ajoute-la avec ton prix, ta durée, une description et une photo de tes réalisations.</p>
+    <div id="mesCreations"><p class="doux">Chargement…</p></div>
+    <button class="btn contour" onclick="proCreation()">＋ Créer une prestation</button>`;
+}
+async function chargerCreations() {
+  const z = $('mesCreations');
+  if (!z) return;
+  const moi = etat.profil.id;
+  const [cr, pp] = await Promise.all([
+    db.from('prestations').select('*').eq('pro_id', moi).eq('actif', true).order('categorie'),
+    db.from('pro_prestations').select('prestation_id, prix').eq('pro_id', moi)
+  ]);
+  window._creations = cr.data || [];
+  const prix = {};
+  (pp.data || []).forEach(x => { prix[x.prestation_id] = x.prix; });
+  z.innerHTML = window._creations.length ? window._creations.map(c => `
+    <div class="carte">
+      <div style="display:flex;gap:12px;align-items:center">
+        ${c.photo_url ? `<img src="${esc(c.photo_url)}" style="width:56px;height:56px;object-fit:cover">` : ''}
+        <div style="flex:1"><h3>${esc(c.nom)}</h3>
+          <p class="fourchette">${esc(c.categorie)} · ${PUBLICS_NOMS[c.public] || ''} · ${c.duree_minutes} min · ${fmtPrix(prix[c.id] != null ? prix[c.id] : c.prix_base)}</p></div>
+      </div>
+      <div class="actions">
+        <button class="btn contour" onclick="proCreation(${c.id})">Modifier</button>
+        <button class="btn contour" onclick="proOptions(${c.id})">Options</button>
+        <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="proSupprimerCreation(${c.id})">Retirer</button>
+      </div>
+    </div>`).join('') : '<p class="doux">Aucune création pour le moment.</p>';
+}
+async function proCreation(id) {
+  chargement();
+  const moi = etat.profil.id;
+  const [cat, gal, pp] = await Promise.all([
+    db.from('prestations').select('categorie').eq('actif', true),
+    db.from('galerie').select('url, url_mini').eq('pro_id', moi).eq('statut', 'valide').order('created_at', { ascending: false }),
+    id ? db.from('pro_prestations').select('prix').eq('pro_id', moi).eq('prestation_id', id).maybeSingle() : Promise.resolve({ data: null })
+  ]);
+  const c = id ? (window._creations || []).find(x => x.id === id) || {} : {};
+  const cats = [...new Set((cat.data || []).map(x => x.categorie).filter(Boolean))].sort();
+  const univ = (etat.profil.univers && etat.profil.univers.length ? etat.profil.univers : Object.keys(UNIVERS_NOMS));
+  const prixActuel = pp.data && pp.data.prix != null ? pp.data.prix : (c.prix_base || '');
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="proPrestations()">← Prestations</button>
+    <h2>${id ? 'Modifier ma prestation' : 'Créer une prestation'}</h2>
+    <label>Nom de la prestation</label>
+    <input id="crNom" maxlength="80" placeholder="Ex : Coiffure zoulou, Box braids bohème…" value="${esc(c.nom || '')}">
+    <label>Description (« En savoir plus » pour la cliente)</label>
+    <textarea id="crDesc" rows="4" maxlength="600" placeholder="Ce qui est compris, la tenue, les conseils…">${esc(c.description || '')}</textarea>
+    <div style="display:flex;gap:10px">
+      <div style="flex:1"><label>Univers</label><select id="crUnivers">${univ.map(u => `<option value="${u}" ${c.univers === u ? 'selected' : ''}>${UNIVERS_NOMS[u] || u}</option>`).join('')}</select></div>
+      <div style="flex:1"><label>Pour</label><select id="crPublic">${Object.entries(PUBLICS_NOMS).map(([k, v]) => `<option value="${k}" ${c.public === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <label>Catégorie</label>
+    <input id="crCat" list="crCats" maxlength="40" placeholder="Ex : Tresses, Coiffures africaines…" value="${esc(c.categorie || '')}">
+    <datalist id="crCats">${cats.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div style="display:flex;gap:10px">
+      <div style="flex:1"><label>Durée (minutes)</label><input type="number" id="crDuree" min="10" max="720" step="5" value="${c.duree_minutes || 60}"></div>
+      <div style="flex:1"><label>Prix (${esc(maDevise ? maDevise() : 'EUR')})</label><input type="number" id="crPrix" min="1" max="5000" step="1" value="${prixActuel}"></div>
+    </div>
+    <label>Photo (choisie parmi tes réalisations validées)</label>
+    ${(gal.data || []).length ? `<div class="miniGal">${gal.data.map(g => `
+      <label style="position:relative;cursor:pointer"><input type="radio" name="crPhoto" value="${esc(g.url)}" ${c.photo_url === g.url ? 'checked' : ''} style="position:absolute;top:6px;left:6px;z-index:1;width:auto">
+        <img src="${esc(g.url_mini || g.url)}" alt=""></label>`).join('')}</div>
+      <label class="optFourn"><input type="radio" name="crPhoto" value="" ${c.photo_url ? '' : 'checked'}> Sans photo</label>`
+      : `<p class="fourchette">Ajoute d'abord des photos dans « Mes photos » : une fois validées, tu pourras en choisir une ici.</p>`}
+    <button class="btn" id="btnCr" onclick="proEnregistrerCreation(${id || 'null'})">${id ? 'Enregistrer' : 'Créer la prestation'}</button>
+    <div class="msg" id="msgCr"></div>`);
+}
+async function proEnregistrerCreation(id) {
+  const nom = $('crNom').value.trim(), cat = $('crCat').value.trim();
+  const duree = Number($('crDuree').value), prix = Number($('crPrix').value);
+  if (nom.length < 3) return message('msgCr', 'Donne un nom à ta prestation.');
+  if (!cat) return message('msgCr', 'Choisis ou écris une catégorie.');
+  if (!(duree >= 10 && duree <= 720)) return message('msgCr', 'Durée entre 10 et 720 minutes.');
+  if (!(prix >= 1 && prix <= 5000)) return message('msgCr', 'Prix entre 1 et 5000.');
+  const photo = (document.querySelector('input[name="crPhoto"]:checked') || {}).value || null;
+  const ligne = {
+    pro_id: etat.profil.id, nom, categorie: cat, description: $('crDesc').value.trim() || null,
+    univers: $('crUnivers').value, public: $('crPublic').value, duree_minutes: duree, prix_base: prix,
+    photo_url: photo, actif: true, selon_longueur: false, avec_couleur: false
+  };
+  const b = $('btnCr');
+  occupe(b, true, 'Enregistrement…');
+  const r = id
+    ? await db.from('prestations').update(ligne).eq('id', id).select().single()
+    : await db.from('prestations').insert({ ...ligne, ordre: 5000 }).select().single();
+  if (r.error) { occupe(b, false, 'Enregistrer'); return message('msgCr', traduire(r.error)); }
+  const pp = await db.from('pro_prestations').upsert({ pro_id: etat.profil.id, prestation_id: r.data.id, prix }, { onConflict: 'pro_id,prestation_id' });
+  occupe(b, false, 'Enregistrer');
+  if (pp.error) return message('msgCr', traduire(pp.error));
+  if (!id) return proOptions(r.data.id, true);
+  proPrestations();
+}
+async function proSupprimerCreation(id) {
+  if (!confirm('Retirer cette prestation de ta carte ?')) return;
+  await db.from('options_prestation').delete().eq('pro_id', etat.profil.id).eq('prestation_id', id);
+  await db.from('pro_prestations').delete().eq('pro_id', etat.profil.id).eq('prestation_id', id);
+  const d = await db.from('prestations').delete().eq('id', id);
+  if (d.error) await db.from('prestations').update({ actif: false }).eq('id', id); // déjà réservée : on la masque
+  chargerCreations();
+}
+
+// ---------- Options et suppléments d'une prestation ----------
+async function proOptions(prestationId, nouvelle) {
+  chargement();
+  const [pr, op] = await Promise.all([
+    db.from('prestations').select('nom').eq('id', prestationId).maybeSingle(),
+    db.from('options_prestation').select('*').eq('pro_id', etat.profil.id).eq('prestation_id', prestationId).order('prix')
+  ]);
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="proPrestations()">← Prestations</button>
+    <h2>Options · ${esc(pr.data ? pr.data.nom : '')}</h2>
+    ${nouvelle ? '<p class="vert" style="font-size:.85rem">✓ Prestation créée. Ajoute des options si tu veux (facultatif).</p>' : ''}
+    <p class="doux" style="font-size:.85rem">Suppléments que la cliente peut cocher en réservant : perles, mèches, démêlage, longueur spéciale… Ils s'ajoutent au prix total.</p>
+    ${(op.data || []).map(o => `
+      <div class="ligne"><span class="nom">${esc(o.nom)}</span><span class="prix">+${fmtPrix(o.prix)}</span>
+        <button class="lien" style="margin:0;color:var(--rouge)" onclick="proRetirerOption(${o.id}, ${prestationId})">✕</button></div>`).join('') || '<p class="doux">Aucune option.</p>'}
+    <div class="lienBox" style="margin-top:12px">
+      <input id="opNom" maxlength="60" placeholder="Ex : Avec perles">
+      <input type="number" id="opPrix" min="0" max="1000" step="1" placeholder="Prix" style="width:90px">
+      <button class="btn" onclick="proAjouterOption(${prestationId})">Ajouter</button>
+    </div>
+    <div class="msg" id="msgOp"></div>
+    <button class="btn contour" style="margin-top:16px" onclick="proPrestations()">Terminé</button>`);
+}
+async function proAjouterOption(prestationId) {
+  const nom = $('opNom').value.trim(), prix = Number($('opPrix').value);
+  if (nom.length < 2) return message('msgOp', "Donne un nom à l'option.");
+  if (!(prix >= 0 && prix <= 1000)) return message('msgOp', 'Prix entre 0 et 1000.');
+  const { error } = await db.from('options_prestation').insert({ pro_id: etat.profil.id, prestation_id: prestationId, nom, prix });
+  if (error) return message('msgOp', traduire(error));
+  proOptions(prestationId);
+}
+async function proRetirerOption(id, prestationId) {
+  await db.from('options_prestation').delete().eq('id', id);
+  proOptions(prestationId);
+}
+
+// =====================================================================
+// Temps réel, notifications téléphone, paiement carte, agenda, admin global
+// =====================================================================
+const FONCTION_PUSH = 'push';            // nom de la fonction « push » dans Supabase
+const FONCTION_PAIEMENTS = 'paiements';  // nom de la fonction « paiements » dans Supabase
+
+async function appelFonction(nom, corps) {
+  const { data, error } = await db.functions.invoke(nom, { body: corps });
+  if (error) {
+    let t = error.message;
+    try { const j = await error.context.json(); if (j && j.erreur) t = j.erreur; } catch (e) {}
+    throw new Error(t);
+  }
+  if (data && data.erreur) throw new Error(data.erreur);
+  return data;
+}
+
+// ---------- Écrans mis à jour tout seuls ----------
+let _ecran = null, _minuteurMaj = null;
+['proPlanning', 'cliMesRdv', 'cliReserver', 'admTableau', 'admSuivi', 'admModeration', 'admPhotos', 'admStats', 'admReservations', 'admComptes', 'ecranNotifs']
+  .forEach(nom => {
+    if (typeof window[nom] !== 'function') return;
+    const base = window[nom];
+    window[nom] = function () { _ecran = { f: base, args: [...arguments] }; return base.apply(this, arguments); };
+  });
+function rafraichirEcran() {
+  clearTimeout(_minuteurMaj);
+  _minuteurMaj = setTimeout(() => {
+    if (!_ecran || document.hidden || !etat.profil) return;
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('#vue')) return; // ne pas effacer une saisie en cours
+    try { _ecran.f.apply(null, _ecran.args); } catch (e) {}
+  }, 700);
+}
+let _canalDirect = null;
+function demarrerDirect() {
+  if (_canalDirect) db.removeChannel(_canalDirect);
+  const moi = etat.profil.id, role = etat.profil.role;
+  let c = db.channel('direct-' + moi);
+  const ecoute = (table, filtre) => {
+    c = c.on('postgres_changes', filtre ? { event: '*', schema: 'public', table, filter: filtre } : { event: '*', schema: 'public', table }, rafraichirEcran);
+  };
+  if (role === 'admin') { ecoute('reservations'); ecoute('galerie'); }
+  else {
+    ecoute('reservations', (role === 'pro' ? 'pro_id=eq.' : 'client_id=eq.') + moi);
+    if (role === 'pro') ecoute('portefeuilles', 'pro_id=eq.' + moi);
+  }
+  ecoute('notifications', 'user_id=eq.' + moi);
+  _canalDirect = c.subscribe();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) rafraichirEcran(); });
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'notif-ouverte') rafraichirEcran(); });
+
+// ---------- Notifications sur le téléphone (même appli fermée) ----------
+function cleVersOctets(b64) {
+  const p = '='.repeat((4 - b64.length % 4) % 4);
+  const s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...s].map(ch => ch.charCodeAt(0)));
+}
+function pushPossible() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+async function abonnerPush() {
+  if (!pushPossible()) return false;
+  const reg = await navigator.serviceWorker.ready;
+  const { cle } = await appelFonction(FONCTION_PUSH, { action: 'cle' });
+  let abo = await reg.pushManager.getSubscription();
+  if (!abo) abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cleVersOctets(cle) });
+  await appelFonction(FONCTION_PUSH, { action: 'abonner', abonnement: abo.toJSON() });
+  return true;
+}
+async function activerNotifications() {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return alert("Notifications refusées. Tu peux les autoriser plus tard dans les réglages de ton téléphone.");
+    await abonnerPush();
+    const z = $('carteNotifs'); if (z) z.remove();
+  } catch (e) { alert(traduire(e)); }
+}
+function carteNotifications() {
+  if (!pushPossible() || Notification.permission !== 'default') return '';
+  const ios = /iphone|ipad/i.test(navigator.userAgent);
+  if (ios && !estInstallee()) return '';
+  return `
+    <div class="carte" id="carteNotifs" style="border-left-color:var(--vert)">
+      <h3>🔔 Ne rate aucun rendez-vous</h3>
+      <p class="doux" style="font-size:.85rem">Reçois tout de suite sur ton téléphone les nouvelles réservations, confirmations, messages et rappels, même appli fermée.</p>
+      <button class="btn" onclick="activerNotifications()">Activer les notifications</button>
+    </div>`;
+}
+function demarrerTempsReel() {
+  try { demarrerDirect(); } catch (e) {}
+  if (pushPossible() && Notification.permission === 'granted') abonnerPush().catch(() => {});
+}
+['espaceClient', 'espacePro', 'espaceAdmin'].forEach(nom => {
+  if (typeof window[nom] !== 'function') return;
+  const base = window[nom];
+  window[nom] = function () { const r = base.apply(this, arguments); setTimeout(demarrerTempsReel, 500); return r; };
+});
+
+// ---------- Paiement par carte : compte du pro (Stripe Connect) ----------
+function blocPaiementCarte() {
+  setTimeout(async () => {
+    const z = $('blocCarte');
+    if (!z) return;
+    const { data: c } = await db.from('comptes_stripe').select('paiements_ok, virements_ok, complet').eq('pro_id', etat.profil.id).maybeSingle();
+    z.innerHTML = c && c.paiements_ok ? `
+      <h3>💳 Paiement par carte activé</h3>
+      <p class="doux" style="font-size:.85rem">Tes clientes peuvent payer par carte. L'argent arrive sur ton compte de paiement, puis sur ta carte ou ton compte bancaire.</p>
+      <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mes paiements et retirer mon argent</button>`
+      : `
+      <h3>💳 Accepte la carte bancaire</h3>
+      <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Ouverture gratuite et sécurisée avec Stripe (pièce d'identité et coordonnées bancaires demandées par Stripe, jamais par Mouss).</p>
+      <button class="btn" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'ouverture de mon compte' : 'Activer le paiement par carte'}</button>`;
+  }, 0);
+  return `<div class="carte" id="blocCarte"><p class="doux">Chargement…</p></div>`;
+}
+async function ouvrirCompteStripe() {
+  try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'onboarding' }); location.href = url; }
+  catch (e) { alert(traduire(e)); }
+}
+async function ouvrirTableauStripe() {
+  try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'tableau' }); window.open(url, '_blank'); }
+  catch (e) { alert(traduire(e)); }
+}
+// Retour de Stripe (ouverture de compte ou paiement)
+const _retourConnect = _params.get('connect');
+const _retourPaiement = _params.get('paiement'), _resaPaiement = _params.get('resa');
+async function traiterRetours() {
+  if (_retourConnect && etat.profil.role === 'pro') {
+    try { await appelFonction(FONCTION_PAIEMENTS, { action: 'statut' }); } catch (e) {}
+    if (typeof proPlanning === 'function') proPlanning();
+  }
+  if (_retourPaiement && _resaPaiement && etat.profil.role === 'client') {
+    let paye = false;
+    if (_retourPaiement === 'ok') { try { paye = (await appelFonction(FONCTION_PAIEMENTS, { action: 'verifier', reservation: _resaPaiement })).paye; } catch (e) {} }
+    activerMenu('rdv'); await cliMesRdv();
+    alert(paye ? 'Paiement réussi ✓ Merci ! Ton pro est prévenu.' : 'Paiement non effectué. Tu peux réessayer depuis « Mes RDV » ou payer en espèces.');
+  }
+}
+['espaceClient', 'espacePro'].forEach(nom => {
+  if (typeof window[nom] !== 'function') return;
+  const base = window[nom];
+  window[nom] = function () { const r = base.apply(this, arguments); if (_retourConnect || _retourPaiement) setTimeout(traiterRetours, 800); return r; };
+});
+async function payerRdv(id) {
+  try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'payer', reservation: id }); location.href = url; }
+  catch (e) { alert(traduire(e)); }
+}
+function rembourserSiPaye(id) { appelFonction(FONCTION_PAIEMENTS, { action: 'rembourser', reservation: id }).catch(() => {}); }
+function verifierPaiementsEnAttente(rdvs) {
+  (rdvs || []).filter(r => r.paiement_statut === 'a_payer' && r.paiement_session)
+    .forEach(r => appelFonction(FONCTION_PAIEMENTS, { action: 'verifier', reservation: r.id }).then(d => { if (d && d.paye) rafraichirEcran(); }).catch(() => {}));
+}
+
+// ---------- « Je suis en route » ----------
+function boutonEnRoute(r) {
+  if (r.statut !== 'confirmee' || r.en_route_le || r.arrivee_le) return '';
+  const t = new Date(r.debut).getTime() - Date.now();
+  if (t > 3 * 3600000 || t < -3600000) return '';
+  return `<button class="btn contour" onclick="proEnRoute('${r.id}')">🚗 Je suis en route</button>`;
+}
+async function proEnRoute(id) {
+  const min = prompt("Dans combien de minutes environ arrives-tu ? (laisse vide si tu ne sais pas)", '20');
+  if (min === null) return;
+  const { error } = await db.rpc('pro_en_route', { p_reservation: id, p_minutes: Number(min) > 0 ? Math.round(Number(min)) : null });
+  if (error) return alert(traduire(error));
+  message('m-' + id, 'La cliente est prévenue que tu es en route ✓', true);
+}
+
+// ---------- Ajouter à mon agenda (.ics) ----------
+function ajouterAgenda(titre, debut, fin, lieu) {
+  const f = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mouss//FR', 'BEGIN:VEVENT',
+    'UID:' + Date.now() + '@mouss', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(debut), 'DTEND:' + f(fin),
+    'SUMMARY:' + String(titre).replace(/[,;\n]/g, ' '), 'LOCATION:' + String(lieu || '').replace(/[,;\n]/g, ' '),
+    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Rendez-vous Mouss', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'rendez-vous-mouss.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function boutonAgenda(r, titre) {
+  if (!['confirmee', 'en_attente'].includes(r.statut) || new Date(r.debut) < new Date()) return '';
+  window._agenda = window._agenda || {};
+  window._agenda[r.id] = [titre, r.debut, r.fin, [r.adresse, r.ville].filter(Boolean).join(' ')];
+  return `<button class="btn contour" onclick="ajouterAgenda(...window._agenda['${r.id}'])">📅 Ajouter à mon agenda</button>`;
+}
+
+// ---------- Inspirations (dernières réalisations des pros) ----------
+async function afficherInspirations() {
+  const z = $('inspirations');
+  if (!z) return;
+  const { data } = await db.rpc('vitrine_photos');
+  if (!data || !data.length || !$('inspirations')) return;
+  $('inspirations').innerHTML = `<div class="sous">✨ Inspirations</div><div class="miniGal">${data.map(p =>
+    `<img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="${p.lien ? `ficheProPublique('${esc(p.lien)}', true)` : `voirPhoto('${esc(p.url)}')`}">`).join('')}</div>`;
+}
+
+// ---------- Admin : toutes les réservations ----------
+async function admReservations(filtre) {
+  chargement();
+  filtre = filtre || window._admFiltreResa || 'tous';
+  window._admFiltreResa = filtre;
+  let q = db.from('reservations')
+    .select('id, debut, statut, prix, devise, mode_paiement, paiement_statut, annule_par, fraude_suspectee, pro:profiles!reservations_pro_id_fkey(nom), client:profiles!reservations_client_id_fkey(nom), prestation:prestations(nom)')
+    .order('debut', { ascending: false }).limit(150);
+  if (filtre !== 'tous') q = q.eq('statut', filtre);
+  const { data, error } = await q;
+  if (error) return erreurEcran(error);
+  const recherche = (window._admRecherche || '').toLowerCase();
+  const liste = (data || []).filter(r => !recherche || [r.pro && r.pro.nom, r.client && r.client.nom, r.prestation && r.prestation.nom].join(' ').toLowerCase().includes(recherche));
+  const noms = { tous: 'Tous', en_attente: 'En attente', confirmee: 'Confirmés', terminee: 'Terminés', annulee: 'Annulés' };
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
+    <h2>📋 Toutes les réservations</h2>
+    <div class="filtres">${Object.entries(noms).map(([k, v]) => `<button class="puce ${filtre === k ? 'on' : ''}" onclick="admReservations('${k}')">${v}</button>`).join('')}</div>
+    <input placeholder="🔍 Chercher une cliente, un pro, une prestation" value="${esc(window._admRecherche || '')}" onchange="window._admRecherche = this.value; admReservations()">
+    ${liste.map(r => `
+      <div class="carte choix" onclick="admReservation('${r.id}')" style="${r.fraude_suspectee ? 'border-left-color:var(--rouge)' : ''}">
+        <div style="display:flex;justify-content:space-between;gap:8px"><h3>${esc(r.prestation && r.prestation.nom || 'Formule')}</h3><span class="prix">${fmtPrix(r.prix, r.devise)}</span></div>
+        <p class="doux" style="font-size:.85rem;text-transform:capitalize">${fmtJour(r.debut)} à ${fmtHeure(r.debut)}</p>
+        <p class="doux" style="font-size:.85rem">${esc(r.client && r.client.nom || '—')} → ${esc(r.pro && r.pro.nom || '—')} · ${ADM_STATUTS[r.statut] || r.statut}${r.mode_paiement === 'carte' ? ' · 💳 ' + (r.paiement_statut === 'paye' ? 'payé' : r.paiement_statut === 'rembourse' ? 'remboursé' : 'à payer') : ' · espèces'}</p>
+      </div>`).join('') || '<p class="doux">Aucune réservation.</p>'}`);
+}
+async function admReservation(id) {
+  chargement();
+  const [r, msgs] = await Promise.all([
+    db.from('reservations').select('*, pro:profiles!reservations_pro_id_fkey(id, nom, telephone), client:profiles!reservations_client_id_fkey(id, nom, telephone), prestation:prestations(nom), formule:formules(nom)').eq('id', id).maybeSingle(),
+    db.from('messages').select('auteur_id, contenu, created_at').eq('reservation_id', id).order('created_at')
+  ]);
+  if (r.error || !r.data) return erreurEcran(r.error || new Error('Introuvable'));
+  db.rpc('journaliser', { p_action: 'consultation réservation', p_cible: id }).then(() => {}, () => {});
+  const x = r.data, dv = x.devise;
+  const l = (t, v) => v != null && v !== '' ? `<div><span>${t}</span><span>${v}</span></div>` : '';
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="admReservations()">← Réservations</button>
+    <h2>${esc(x.formule ? '✦ ' + x.formule.nom : x.prestation ? x.prestation.nom : 'Rendez-vous')}</h2>
+    <p class="doux" style="text-transform:capitalize">${fmtJour(x.debut)} · ${fmtHeure(x.debut)} – ${fmtHeure(x.fin)} · ${ADM_STATUTS[x.statut] || x.statut}</p>
+    <div class="carte">
+      <p class="doux"><b style="color:var(--blanc)">Cliente :</b> <a class="lien" style="margin:0" onclick="admProfil('${x.client && x.client.id}')">${esc(x.client && x.client.nom || '—')}</a> ${x.client && x.client.telephone ? '· ' + esc(x.client.telephone) : ''}</p>
+      <p class="doux"><b style="color:var(--blanc)">Pro :</b> <a class="lien" style="margin:0" onclick="admProfil('${x.pro && x.pro.id}')">${esc(x.pro && x.pro.nom || '—')}</a> ${x.pro && x.pro.telephone ? '· ' + esc(x.pro.telephone) : ''}</p>
+      <p class="doux"><b style="color:var(--blanc)">Adresse :</b> ${esc([x.adresse, x.ville].filter(Boolean).join(', '))}</p>
+      ${x.note ? `<p class="doux"><b style="color:var(--blanc)">Remarque :</b> ${esc(x.note)}</p>` : ''}
+    </div>
+    <div class="detailPrix">
+      ${l('Prestation', x.prix_prestation != null ? fmtPrix(x.prix_prestation, dv) : null)}
+      ${l('Déplacement', x.prix_deplacement != null ? fmtPrix(x.prix_deplacement, dv) : null)}
+      ${l('Fournitures', Number(x.prix_fourniture) ? fmtPrix(x.prix_fourniture, dv) : null)}
+      ${(x.options || []).map(o => l('Option : ' + esc(o.nom), fmtPrix(o.prix, dv))).join('')}
+      <div style="color:var(--or);font-weight:600"><span>Total</span><span>${fmtPrix(x.prix, dv)}</span></div>
+      ${l('Commission Mouss', x.commission_montant != null ? fmtPrix(x.commission_montant, dv) + (x.commission_retenue ? ' (gardée)' : x.commission_payee ? '' : ' (rendue)') : null)}
+      ${l('Paiement', x.mode_paiement === 'carte' ? '💳 Carte · ' + (x.paiement_statut === 'paye' ? 'payé' : x.paiement_statut === 'rembourse' ? 'remboursé' : 'à payer') : 'Espèces')}
+      ${l('En route', x.en_route_le ? fmtHeure(x.en_route_le) : null)}
+      ${l('Arrivée', x.arrivee_le ? fmtHeure(x.arrivee_le) + (x.arrivee_distance_m != null ? ' (à ' + x.arrivee_distance_m + ' m)' : '') : null)}
+      ${l('Annulé par', x.annule_par ? x.annule_par + (x.motif_annulation ? ' · ' + esc(x.motif_annulation) : '') : null)}
+      ${x.fraude_suspectee ? '<div class="rouge"><span>⚠ Fraude suspectée</span><span></span></div>' : ''}
+    </div>
+    <div class="sous">Conversation (${(msgs.data || []).length})</div>
+    <p class="fourchette">Consultation enregistrée dans le journal (modération, litiges, fraude).</p>
+    ${(msgs.data || []).map(m => `<div class="avisCarte"><span class="fourchette">${m.auteur_id === (x.pro && x.pro.id) ? 'Pro' : 'Cliente'} · ${new Date(m.created_at).toLocaleString('fr-FR')}</span><p style="margin-top:4px">${esc(m.contenu)}</p></div>`).join('') || '<p class="doux">Aucun message.</p>'}`);
+}
+async function admJournal() {
+  chargement();
+  const { data } = await db.from('journal_admin').select('*').order('created_at', { ascending: false }).limit(100);
+  afficher(`<button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
+    <h2>🗂 Journal des consultations</h2>
+    ${(data || []).map(j => `<div class="ligne"><span class="nom">${esc(j.action)}<br><span class="fourchette">${esc(j.cible || '')} · ${new Date(j.created_at).toLocaleString('fr-FR')}</span></span></div>`).join('') || '<p class="doux">Vide.</p>'}`);
+}
+
+// ---------- Barre de recherche (prestations, créations des pros, pros) ----------
+function sansAccents(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function barreRecherche() {
+  return `
+    <div style="margin:4px 0 16px">
+      <input type="search" id="rechercheCli" placeholder="🔍 Que cherches-tu ? Box braids, locks, ongles, un pro…" oninput="rechercherClient(this.value)" autocomplete="off">
+      <div id="resultatsRecherche"></div>
+    </div>`;
+}
+let _minuteurRecherche = null;
+function rechercherClient(q) {
+  clearTimeout(_minuteurRecherche);
+  _minuteurRecherche = setTimeout(() => lancerRecherche(q), 250);
+}
+async function lancerRecherche(q) {
+  const z = $('resultatsRecherche');
+  if (!z) return;
+  const t = sansAccents(q).trim();
+  if (t.length < 2) { z.innerHTML = ''; return; }
+  const mots = t.split(/\s+/);
+  const ok = txt => { const s = sansAccents(txt); return mots.every(m => s.includes(m)); };
+  const cat = (_catalogue || []).filter(p => !p.pro_id && ok(p.nom + ' ' + (p.description || '') + ' ' + (p.categorie || ''))).slice(0, 12);
+  const motif = '%' + q.trim().replace(/[%_,()]/g, ' ').split(/\s+/)[0] + '%';
+  const [perso, pros] = await Promise.all([
+    db.from('prestations').select('id, nom, categorie, pro_id, photo_url').not('pro_id', 'is', null).eq('actif', true).or(`nom.ilike.${motif},categorie.ilike.${motif},description.ilike.${motif}`).limit(10),
+    db.from('pros_publics').select('id, nom, ville, photo_url').ilike('nom', motif).limit(8)
+  ]);
+  if (!$('resultatsRecherche') || sansAccents($('rechercheCli').value).trim() !== t) return;
+  const persoOk = (perso.data || []).filter(p => ok(p.nom + ' ' + (p.categorie || '')));
+  const html = [
+    cat.length ? `<p class="fourchette" style="margin:10px 0 4px">Prestations</p>` + cat.map(p => `
+      <div class="ligne" style="cursor:pointer" onclick="resa.univers='${p.univers}'; resa.public='${p.public}'; resa.proCible=null; cliChoisirPrestation(${p.id})">
+        <span class="nom">${esc(p.nom)}<br><span class="fourchette">${esc(UNIVERS[p.univers] ? UNIVERS[p.univers].nom : p.univers)} · ${esc(PUBLICS[p.public] || '')} · ${esc(p.categorie || '')}</span></span><span class="prix">›</span>
+      </div>`).join('') : '',
+    persoOk.length ? `<p class="fourchette" style="margin:10px 0 4px">Créations des pros</p>` + persoOk.map(p => `
+      <div class="ligne" style="cursor:pointer" onclick="cliReserverChez('${p.pro_id}', ${p.id})">
+        ${p.photo_url ? `<img src="${esc(p.photo_url)}" style="width:40px;height:40px;object-fit:cover">` : ''}
+        <span class="nom">${esc(p.nom)}<br><span class="fourchette">${esc(p.categorie || '')}</span></span><span class="prix">›</span>
+      </div>`).join('') : '',
+    (pros.data || []).length ? `<p class="fourchette" style="margin:10px 0 4px">Pros</p>` + pros.data.map(p => `
+      <div class="ligne" style="cursor:pointer" onclick="ficheProPublique('${p.id}', true)">
+        ${typeof avatarHtml === 'function' ? avatarHtml(p.photo_url, p.nom) : ''}
+        <span class="nom">${esc(p.nom || 'Pro Mouss')}<br><span class="fourchette">${esc(p.ville || '')}</span></span><span class="prix">›</span>
+      </div>`).join('') : ''
+  ].join('');
+  z.innerHTML = html || `<p class="doux" style="margin-top:8px">Aucun résultat pour « ${esc(q)} ». Essaie un autre mot.</p>`;
 }
