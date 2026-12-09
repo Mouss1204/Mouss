@@ -154,7 +154,7 @@ function prixResa(base) {
 }
 function prixTotal() {
   const f = resa.fourniture && resa.pro.prixFourniture != null ? Number(resa.pro.prixFourniture) : 0;
-  return resa.pro.prix + Number(resa.deplacement || 0) + f;
+  return resa.pro.prix + Number(resa.deplacement || 0) + f + Number(resa.optionsPrix || 0);
 }
 function parisISO(jour, hm) {
   const utc = new Date(`${jour}T${hm}:00Z`);
@@ -190,7 +190,7 @@ async function cliReserver() {
   resa.proCible = null;
   if (!_catalogue.length || Date.now() - _catalogueLe > 10 * 60 * 1000) {
     chargement();
-    const { data, error } = await db.from('prestations').select('*').eq('actif', true).order('ordre');
+    const { data, error } = await db.from('prestations').select('*').eq('actif', true).is('pro_id', null).order('ordre');
     if (error) return erreurEcran(error);
     _catalogue = data;
     _catalogueLe = Date.now();
@@ -207,8 +207,13 @@ async function cliReserver() {
       <h3>✦ Formules et offres</h3>
       <p class="doux">Plusieurs prestations réunies, avec réduction et options offertes</p>
     </div>
-    <div id="mesFavoris"></div>`);
+    <div id="mesFavoris"></div>
+    <div id="inspirations"></div>`);
   if (typeof afficherFavoris === 'function') afficherFavoris();
+  if (typeof afficherInspirations === 'function') afficherInspirations();
+  const titreR = $('vue') && $('vue').querySelector('h2');
+  if (typeof barreRecherche === 'function' && titreR) titreR.insertAdjacentHTML('afterend', barreRecherche());
+  if (typeof carteNotifications === 'function' && $('vue')) $('vue').insertAdjacentHTML('afterbegin', carteNotifications());
 }
 
 // 2. Femme, homme ou enfant
@@ -227,7 +232,7 @@ function cliPublic(univers) {
 // 3. Prestations par catégorie
 function cliPrestations(pub) {
   resa.public = pub;
-  const liste = _catalogue.filter(p => p.univers === resa.univers && p.public === pub);
+  const liste = _catalogue.filter(p => p.univers === resa.univers && p.public === pub && !p.pro_id);
   let html = `
     ${retour('Pour qui ?', `cliPublic('${resa.univers}')`)}
     <h2>${UNIVERS[resa.univers].nom} · ${PUBLICS[pub]}</h2>`;
@@ -238,12 +243,32 @@ function cliPrestations(pub) {
       <div class="carte choix" onclick="cliChoisirPrestation(${p.id})">
         <div style="display:flex;justify-content:space-between;gap:10px">
           <h3>${esc(p.nom)}</h3>
-          <span class="prix">${fmtPrix(convertir(p.prix_min ?? p.prix_base))}–${fmtPrix(convertir(p.prix_max ?? p.prix_base))}</span>
+          <span class="prix" id="px-${p.id}">…</span>
         </div>
         <p class="doux">${esc(p.description)} · ${p.duree_minutes} min</p>
       </div>`;
   }
   afficher(html);
+  prixDesPros(liste);
+}
+
+// Prix affiché = le plus bas des prix fixés par les pros (pas de fourchette du catalogue)
+async function prixDesPros(liste) {
+  if (!liste.length) return;
+  const { data: pp } = await db.from('pro_prestations').select('pro_id, prestation_id, prix').in('prestation_id', liste.map(p => p.id));
+  const ids = [...new Set((pp || []).map(x => x.pro_id))];
+  const { data: pros } = ids.length ? await db.from('pros_publics').select('id, devise').in('id', ids) : { data: [] };
+  const maDevise = etat.profil && etat.profil.devise;
+  const visibles = {};
+  (pros || []).forEach(p => { if (!maDevise || !p.devise || p.devise === maDevise) visibles[p.id] = p.devise || maDevise; });
+  for (const presta of liste) {
+    const z = $('px-' + presta.id);
+    if (!z) continue;
+    const prix = (pp || []).filter(x => x.prestation_id === presta.id && visibles[x.pro_id])
+      .map(x => Number(x.prix ?? convertir(presta.prix_base, visibles[x.pro_id])));
+    if (prix.length) z.textContent = (prix.length > 1 ? 'dès ' : '') + fmtPrix(Math.min(...prix));
+    else { z.textContent = 'Bientôt'; z.style.color = 'var(--gris)'; z.style.fontSize = '.8rem'; }
+  }
 }
 
 function cliChoisirPrestation(id) {
@@ -370,13 +395,11 @@ function cliLongueur() {
   afficher(`
     ${back}
     <h2>${esc(p.nom)}</h2>
-    <p class="doux" style="margin-bottom:18px">Quelle longueur souhaites-tu ?</p>
-    ${LONGUEURS.map(([k, nom, c]) => `
+    <p class="doux" style="margin-bottom:6px">Quelle longueur souhaites-tu ?</p>
+    <p class="fourchette" style="margin-bottom:18px">Chaque pro fixe son prix selon la longueur : tu le verras à l'étape suivante.</p>
+    ${LONGUEURS.map(([k, nom]) => `
       <div class="carte choix" onclick="cliApresLongueur('${k}')">
-        <div style="display:flex;justify-content:space-between;gap:10px">
-          <h3>${nom}</h3>
-          <span class="doux">${c === 1 ? 'prix affiché' : (c < 1 ? '−' : '+') + Math.round(Math.abs(c - 1) * 100) + ' %'}</span>
-        </div>
+        <h3>${nom}</h3>
       </div>`).join('')}`);
 }
 
@@ -423,7 +446,7 @@ function retourAvantPro() {
 async function cliChoisirPro() {
   const presta = resa.prestation;
   chargement('Recherche des coiffeurs…');
-  const pp = await db.from('pro_prestations').select('pro_id, prix, prix_fourniture').eq('prestation_id', presta.id);
+  const pp = await db.from('pro_prestations').select('pro_id, prix, prix_fourniture, prix_longueurs').eq('prestation_id', presta.id);
   if (pp.error) return erreurEcran(pp.error);
   const ids = pp.data.map(x => x.pro_id).filter(id => id !== etat.profil.id);
   let pros = [];
@@ -462,7 +485,9 @@ async function cliChoisirPro() {
   pros.forEach((p, i) => {
     const x = pp.data.find(y => y.pro_id === p.id);
     const dv = p.devise || 'EUR';
-    const prix = prixResa(x.prix ?? convertir(presta.prix_base, dv));
+    // Prix fixé par le pro pour cette longueur, sinon son prix ajusté selon la longueur
+    const propre = presta.selon_longueur && x.prix_longueurs && x.prix_longueurs[resa.longueur];
+    const prix = propre ? Number(propre) : prixResa(x.prix ?? convertir(presta.prix_base, dv));
     const d = deps[i];
     const dep = d && !d.error ? Number(d.data || 0) : null;
     _prosListe[p.id] = { ...p, notes: notes[p.id] || null, distance: dist[p.id] ?? null, prix, prixFourniture: x.prix_fourniture != null ? prixResa(x.prix_fourniture) : null, depEstime: dep };
@@ -555,7 +580,8 @@ async function cliAvisPro(proId) {
         ${a.commentaire ? `<p style="margin-top:4px">${esc(a.commentaire)}</p>` : ''}
         ${a.reponse_pro ? `<p class="reponsePro"><b>Réponse du coiffeur :</b> ${esc(a.reponse_pro)}</p>` : ''}
       </div>`).join('') : '<p class="doux">Pas encore d\'avis.</p>'}
-    <button class="btn" onclick="cliCreneaux('${proId}')">Réserver avec ce coiffeur</button>`);
+    <button class="btn" onclick="cliCreneaux('${proId}')">Réserver avec ce coiffeur</button>
+    ${typeof ficheProPublique === 'function' ? `<button class="btn contour" onclick="ficheProPublique('${proId}', true)">Voir toute sa carte</button>` : ''}`);
 }
 
 // 7. Fournitures, adresse, date et heure
@@ -565,6 +591,7 @@ function cliCreneaux(proId) {
   resa.fourniture = false;
   resa.lieu = null;
   resa.deplacement = resa.pro.depEstime || 0;
+  resa.options = []; resa.optionsPrix = 0; resa.regles = null; resa.modePaiement = 'especes';
   const p = resa.prestation;
   const auj = aujourdhui();
   const max = new Date(Date.now() + 60 * 864e5).toLocaleDateString('en-CA', { timeZone: CONFIG.fuseau });
@@ -589,6 +616,8 @@ function cliCreneaux(proId) {
     <p class="doux">avec <b>${esc(resa.pro.nom || 'Coiffeur Mouss')}</b> · ${dureeResa()} min${res ? ' · ' + res : ''}</p>
     ${contenuFormule}
     ${blocFourn}
+    <div id="cOptions"></div>
+    <div id="cPaiement"></div>
     <label>Adresse du rendez-vous</label>
     <input type="text" id="cAdr" placeholder="Numéro et rue" value="${esc(moi.adresse)}" onchange="cliCalculerDeplacement()">
     <label>Ville (et pays si besoin)</label>
@@ -602,10 +631,44 @@ function cliCreneaux(proId) {
     <div id="cCreneaux"></div>
     <label>Remarque (optionnel)</label>
     <textarea id="cNote" rows="2" placeholder="Type de cheveux, envies, couleur précise…"></textarea>
+    <div id="cRegles"></div>
     <button class="btn" id="btnGo" onclick="cliConfirmer()">Confirmer la réservation</button>
     <div class="msg" id="msg"></div>`);
   cliChargerCreneaux();
   if ($('cVille').value.trim()) cliCalculerDeplacement();
+  cliChargerOptions();
+}
+
+// Options du pro (perles, mèches…) et ses règles à accepter
+async function cliChargerOptions() {
+  const { data } = await db.rpc('infos_reservation', { p_pro: resa.pro.id, p_prestation: resa.prestation.id });
+  if (!data) return;
+  const dv = resa.pro.devise;
+  if (!resa.formule && (data.options || []).length && $('cOptions')) {
+    $('cOptions').innerHTML = `<label>Options proposées par ${esc((resa.pro.nom || 'le pro').split(' ')[0])}</label>` +
+      data.options.map(o => `<label class="optFourn"><input type="checkbox" data-id="${o.id}" data-prix="${o.prix}" onchange="cliMajOptions()"> ${esc(o.nom)} (+${fmtPrix(o.prix, dv)})</label>`).join('');
+  }
+  if (data.carte && $('cPaiement')) {
+    $('cPaiement').innerHTML = `
+      <label>Paiement</label>
+      <label class="optFourn"><input type="radio" name="modePaie" checked onchange="resa.modePaiement = 'especes'"> En espèces le jour du rendez-vous</label>
+      <label class="optFourn"><input type="radio" name="modePaie" onchange="resa.modePaiement = 'carte'"> 💳 Par carte bancaire (après confirmation du pro)</label>`;
+  }
+  if (data.regles && $('cRegles')) {
+    resa.regles = data.regles;
+    $('cRegles').innerHTML = `
+      <div class="carte" style="margin-top:14px;border-left-color:var(--orange)">
+        <h3>Les règles de ${esc((resa.pro.nom || 'ton pro').split(' ')[0])}</h3>
+        <p class="doux" style="white-space:pre-line;font-size:.88rem">${esc(data.regles)}</p>
+        <label class="optFourn"><input type="checkbox" id="cReglesOk"> J'ai lu et j'accepte ces règles</label>
+      </div>`;
+  }
+}
+function cliMajOptions() {
+  const cases = [...document.querySelectorAll('#cOptions input[type=checkbox]:checked')];
+  resa.options = cases.map(c => c.dataset.id);
+  resa.optionsPrix = cases.reduce((s, c) => s + Number(c.dataset.prix), 0);
+  majTotal();
 }
 
 function majTotal() {
@@ -687,6 +750,7 @@ async function cliConfirmer() {
   if (!$('cAdr').value.trim()) return message('msg', "Indique l'adresse du rendez-vous.");
   if (!$('cVille').value.trim()) return message('msg', 'Indique la ville du rendez-vous.');
   if (!resa.debut) return message('msg', 'Choisis une heure.');
+  if (resa.regles && !($('cReglesOk') && $('cReglesOk').checked)) return message('msg', 'Lis et accepte les règles du pro pour réserver.');
   const b = $('btnGo');
   occupe(b, true, 'Réservation…');
   if (!resa.lieu) await cliCalculerDeplacement();
@@ -697,7 +761,10 @@ async function cliConfirmer() {
     formule_id: resa.formule ? resa.formule.id : null,
     debut, fin, adresse: resa.lieu.adresse, ville: resa.lieu.ville, region: resa.lieu.region,
     lat: resa.lieu.lat, lon: resa.lieu.lon, note: note || null, longueur: resa.longueur,
-    couleur: resa.couleur, fourniture_par_pro: resa.fourniture
+    couleur: resa.couleur, fourniture_par_pro: resa.fourniture,
+    options: resa.options && resa.options.length ? resa.options : null,
+    regles_acceptees: !!resa.regles,
+    mode_paiement: resa.modePaiement === 'carte' ? 'carte' : 'especes'
   });
   occupe(b, false, 'Confirmer la réservation');
   if (error) {
@@ -738,7 +805,7 @@ async function cliConfirmer() {
 async function cliMesRdv() {
   chargement();
   const { data, error } = await db.from('reservations')
-    .select('id, debut, fin, prix, devise, adresse, ville, statut, longueur, couleur, fourniture_par_pro, absence_client, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
+    .select('id, debut, fin, prix, devise, adresse, ville, statut, longueur, couleur, fourniture_par_pro, absence_client, options, mode_paiement, paiement_statut, paiement_session, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
     .eq('client_id', etat.profil.id).order('debut', { ascending: false }).limit(50);
   if (error) return erreurEcran(error);
   const [mesAvis, mesRecl] = await Promise.all([
@@ -769,10 +836,15 @@ async function cliMesRdv() {
       </div>
       <p class="doux" style="text-transform:capitalize">${fmtJour(r.debut)} à ${fmtHeure(r.debut)}</p>
       ${det ? `<p class="doux" style="font-size:.9rem">${det}</p>` : ''}
+      ${(r.options || []).length ? `<p class="doux" style="font-size:.85rem">Options : ${r.options.map(o => esc(o.nom)).join(', ')}</p>` : ''}
       <p class="doux">avec ${esc(r.pro && r.pro.nom)}${r.statut === 'confirmee' && r.pro && r.pro.telephone ? ' · ' + esc(r.pro.telephone) : ''}</p>
       ${actif(r) && r.statut === 'confirmee' && r.pro && r.pro.telephone
         ? `<a class="btn contour" style="display:inline-block;text-decoration:none;margin:8px 0 4px" href="tel:${esc(String(r.pro.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler ${esc(r.pro.nom || 'mon coiffeur')}</a>` : ''}
       <p class="statut-${r.statut}" style="font-size:.85rem;margin-top:4px">${r.absence_client ? 'Absence signalée par le coiffeur' : libelle[r.statut]}</p>
+      ${r.mode_paiement === 'carte' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'doux'}" style="font-size:.85rem">💳 ${r.paiement_statut === 'paye' ? 'Payé par carte' : r.paiement_statut === 'rembourse' ? 'Remboursé' : r.statut === 'confirmee' ? 'À payer par carte' : 'Paiement par carte après confirmation du pro'}</p>` : ''}
+      ${r.mode_paiement === 'carte' && r.paiement_statut === 'a_payer' && r.statut === 'confirmee' && typeof payerRdv === 'function'
+        ? `<button class="btn" style="margin:8px 0" onclick="payerRdv('${r.id}')">💳 Payer ${fmtPrix(r.prix, r.devise)}</button>` : ''}
+      ${typeof boutonAgenda === 'function' ? boutonAgenda(r, 'Mouss · ' + titre.replace(/<[^>]+>/g, '')) : ''}
       ${actif(r) ? `
         ${typeof ouvrirConversation === 'function'
           ? `<button class="lien" onclick="ouvrirConversation('${r.id}')">💬 Messages et changement d'horaire</button><br>` : ''}
@@ -795,12 +867,14 @@ async function cliMesRdv() {
       <div class="carte"><p class="doux">Aucun rendez-vous à venir.</p>
         <button class="btn contour" onclick="activerMenu('reserver'); cliReserver()">Réserver</button></div>`}
     ${passes.length ? `<div class="jour">Historique</div>` + passes.map(carte).join('') : ''}`);
+  if (typeof verifierPaiementsEnAttente === 'function') verifierPaiementsEnAttente(data);
 }
 
 async function cliAnnuler(id) {
   if (!confirm('Annuler ce rendez-vous ?')) return;
   const { error } = await db.rpc('changer_statut', { p_reservation: id, p_statut: 'annulee' });
   if (error) return message('m-' + id, traduire(error));
+  if (typeof rembourserSiPaye === 'function') rembourserSiPaye(id);
   cliMesRdv();
 }
 
