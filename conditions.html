@@ -45,6 +45,7 @@ a{color:var(--or)}
   <a href="#pros">5. Engagements des professionnels</a>
   <a href="#commission">6. Commission de Mouss</a>
   <a href="#avis">7. Avis, réclamations et sanctions</a>
+  <a href="#classement">7 bis. Classement des professionnels</a>
   <a href="#donnees">8. Données personnelles</a>
   <a href="#responsabilite">9. Responsabilité</a>
   <a href="#modifications">10. Modification des conditions</a>
@@ -79,7 +80,10 @@ a{color:var(--or)}
   <li>Le client peut annuler un rendez-vous à venir depuis « Mes RDV », sans frais. Le professionnel peut refuser une demande ou annuler un rendez-vous ; le client le voit dans son espace.</li>
   <li>Une demande que le professionnel n'a pas confirmée avant l'heure prévue est annulée automatiquement.</li>
   <li>Après la prestation, le professionnel la marque « Terminée ». À défaut, un rendez-vous confirmé passe automatiquement en « Terminé » 48 heures après sa fin, sauf si une réclamation est en cours.</li>
-  <li>Les annulations répétées ou de dernière minute peuvent être signalées et prises en compte dans les sanctions (article 7).</li>
+  <li>Le professionnel qui annule un rendez-vous confirmé doit indiquer un motif. À 3 annulations sur 30 jours, il reçoit un avertissement ; à 5, son compte est suspendu 15 jours (voir l'article 7 pour la contestation).</li>
+  <li>Pendant un rendez-vous confirmé, le professionnel peut signaler son arrivée avec « Je suis arrivé » ; l'application vérifie alors la distance jusqu'à l'adresse du rendez-vous (article 8).</li>
+  <li>Si le client n'est pas présent sans avoir prévenu, le professionnel peut le signaler une fois l'heure passée. Après 3 absences sur 6 mois, le client ne peut plus réserver pendant 30 jours.</li>
+  <li>Il est interdit de s'arranger pour annuler un rendez-vous sur Mouss et le réaliser en dehors de l'application. Avant la confirmation, les numéros de téléphone et adresses e-mail écrits dans les messages sont masqués automatiquement.</li>
 </ul>
 
 <h2 id="pros">5. Engagements des professionnels</h2>
@@ -93,7 +97,7 @@ a{color:var(--or)}
 
 <h2 id="commission">6. Commission de Mouss</h2>
 <p>Le client règle la prestation directement au professionnel (espèces). Mouss perçoit auprès du professionnel une commission calculée sur le prix total du rendez-vous (prestation, déplacement et fournitures). Le client ne paie aucuns frais à Mouss.</p>
-<p><b>Porte-monnaie :</b> chaque professionnel dispose d'un porte-monnaie qu'il recharge (1 € minimum). La commission y est prélevée au moment où il <b>accepte</b> un rendez-vous. Un découvert de 5 € maximum (ou l'équivalent dans la devise du pays) est autorisé ; au-delà, il doit recharger son porte-monnaie pour accepter de nouveaux rendez-vous. Le Premium, lui, ne peut être payé qu'avec un solde suffisant. Si le rendez-vous est annulé ou refusé, la commission est recréditée. Le solde sert uniquement à payer les services de Mouss ; il est remboursé sur demande au professionnel qui quitte Mouss.</p>
+<p><b>Porte-monnaie :</b> chaque professionnel dispose d'un porte-monnaie qu'il recharge (1 € minimum). La commission y est prélevée au moment où il <b>accepte</b> un rendez-vous. Un découvert de 5 € maximum (ou l'équivalent dans la devise du pays) est autorisé ; au-delà, il doit recharger son porte-monnaie pour accepter de nouveaux rendez-vous. Le Premium, lui, ne peut être payé qu'avec un solde suffisant. La commission est recréditée automatiquement si la demande est refusée, si le client annule ou ne vient pas, si l'équipe Mouss annule, ou si le professionnel annule avec l'un des motifs proposés (empêchement personnel, maladie ou urgence, client injoignable, adresse erronée, demande du client). Avec le motif « Autre », la commission est recréditée après vérification par l'équipe Mouss. Elle n'est pas recréditée si le professionnel annule alors que l'application a constaté sa présence à moins de 300 mètres du lieu du rendez-vous ou son arrivée signalée : cette annulation est présumée frauduleuse (prestation réalisée hors de l'application). Le professionnel peut contester cette décision dans les conditions de l'article 7. Le solde sert uniquement à payer les services de Mouss ; il est remboursé sur demande au professionnel qui quitte Mouss.</p>
 <p><b>Formules au choix du professionnel :</b></p>
 <ul>
   <li><b>Essentiel</b> : sans abonnement, commission de 8 %, qui baisse selon le nombre de clients différents servis (tableau ci-dessous).</li>
@@ -111,7 +115,7 @@ a{color:var(--or)}
 
 <h2 id="avis">7. Avis, réclamations et sanctions</h2>
 <ul>
-  <li>Seul un client dont le rendez-vous est terminé peut laisser un avis, un seul par rendez-vous. Le professionnel peut y répondre une fois. Les avis doivent être sincères : Mouss peut masquer un avis faux, injurieux ou sans rapport avec la prestation.</li>
+  <li>Seul un client dont le rendez-vous est terminé peut laisser un avis, un seul par rendez-vous : les avis sont donc liés à une prestation réellement réservée sur Mouss. Ils sont publiés sans contrepartie, avec leur date, et affichés du plus récent au plus ancien. Le professionnel peut y répondre une fois. Mouss peut masquer un avis faux, injurieux, discriminatoire ou sans rapport avec la prestation ; l'auteur en est informé et peut le contester. La note moyenne est calculée sur tous les avis non masqués.</li>
   <li>Un client peut déposer une réclamation jusqu'à 30 jours après un rendez-vous confirmé, terminé ou annulé. Chaque réclamation est examinée par l'équipe Mouss, qui la valide ou la rejette. Le professionnel ne voit pas le nom de l'auteur.</li>
   <li>Seules les réclamations validées comptent, selon le barème suivant :
     <ul>
@@ -121,20 +125,36 @@ a{color:var(--or)}
     </ul>
   </li>
   <li>Après 6 mois sans réclamation validée, le compteur repart à zéro.</li>
-  <li>En cas de fraude, d'arnaque, de faux avis ou de comportement grave, Mouss peut désactiver un compte définitivement. La décision est motivée et communiquée à la personne concernée, qui peut la contester en écrivant à l'adresse de contact.</li>
+  <li>En cas de fraude, d'arnaque, de faux avis ou de comportement grave, Mouss peut désactiver un compte définitivement. Sauf fraude grave ou obligation légale, un professionnel est prévenu au moins 30 jours avant la fermeture définitive de son compte.</li>
+  <li><b>Motivation et contestation :</b> toute restriction, suspension ou fermeture de compte, toute commission non recréditée et toute sanction sont motivées et notifiées dans l'application (et, si besoin, par e-mail) au plus tard au moment où elles prennent effet. La personne concernée peut les contester gratuitement en écrivant à l'adresse de contact, en expliquant sa situation. Mouss répond dans un délai de 15 jours ; si la décision était injustifiée, elle est annulée sans délai (compte rétabli, commission recréditée). Les professionnels peuvent aussi recourir à une médiation (article 11).</li>
   <li>Une fausse réclamation peut entraîner la désactivation du compte de son auteur.</li>
   <li>Le badge « Pro recommandé » est attribué automatiquement à partir de 10 avis, avec une note moyenne d'au moins 4,5 sur 5 et aucune réclamation active.</li>
 </ul>
 
-<h2 id="donnees">8. Données personnelles</h2>
-<p>Mouss traite les données nécessaires au service : nom, e-mail, téléphone, pays, langue, adresses de rendez-vous et de départ, position calculée à partir de l'adresse ou, si tu touches « Me localiser », position approximative de ton téléphone (pour la distance), rendez-vous, messages, avis et réclamations.</p>
+<h2 id="classement">7 bis. Classement des professionnels</h2>
+<p>Quand un client cherche une prestation, les professionnels qui la proposent s'affichent selon les critères suivants, dans cet ordre :</p>
 <ul>
-  <li><b>Vérification des professionnels :</b> un professionnel peut envoyer une pièce d'identité (carte d'identité, passeport, titre de séjour ou permis de conduire). Elle est stockée dans un espace privé, consultable uniquement par l'équipe Mouss, et supprimée dès la vérification terminée ; seule la mention « Identité vérifiée », le type de pièce et la date sont conservés.</li>
-  <li><b>Pourquoi :</b> gérer ton compte, les réservations, le calcul des prix et des déplacements, la messagerie, la qualité du service et la facturation des commissions.</li>
-  <li><b>Qui les voit :</b> le professionnel voit le nom, le téléphone et l'adresse du client pour le rendez-vous ; le client voit le nom et le téléphone du professionnel une fois le rendez-vous confirmé. L'adresse de départ du professionnel n'est jamais montrée aux clients, qui voient seulement sa ville et la distance. La position de la cliente n'est jamais montrée aux professionnels. L'équipe Mouss peut lire les conversations liées à un rendez-vous, uniquement pour traiter une réclamation ou un litige.</li>
-  <li><b>Où :</b> les données sont hébergées par Supabase. Les adresses sont converties en position avec le service OpenStreetMap / Photon.</li>
-  <li><b>Combien de temps :</b> tant que le compte est actif, puis le temps exigé par la loi pour les données de facturation.</li>
-  <li><b>Tes droits :</b> accès, correction, suppression, opposition et portabilité, en écrivant à l'adresse de contact ci-dessous. Tu peux aussi saisir l'autorité de protection des données de ton pays (en France, la CNIL).</li>
+  <li>les professionnels suspendus n'apparaissent pas ; ceux ayant 3 réclamations validées apparaissent en dernier ;</li>
+  <li>les professionnels <b>Premium</b> apparaissent en premier : <b>ce classement est influencé par une rémunération</b> (l'abonnement Premium payé à Mouss). Ces professionnels portent la mention « Premium · mis en avant » ;</li>
+  <li>les professionnels « Pro recommandé » (article 7) ;</li>
+  <li>puis la distance jusqu'au client (si sa position est connue) et la note moyenne.</li>
+</ul>
+<p>Le client peut changer l'ordre (plus proches, prix, mieux notés) et filtrer les résultats. Pour être affiché, un professionnel doit avoir un compte actif, au moins une prestation et des horaires. Il est retiré des résultats en cas de suspension ou de désactivation (article 7).</p>
+
+<h2 id="donnees">8. Données personnelles</h2>
+<p><b>Responsable du traitement :</b> l'éditeur de Mouss (article 11). Contact pour toute question ou demande : <a href="mailto:mouss.beaute@gmail.com">mouss.beaute@gmail.com</a>.</p>
+<p><b>Données traitées :</b> nom, e-mail, téléphone, pays, langue, adresse (rue, code postal, ville), présentation et photos des professionnels, rendez-vous, messages, avis, réclamations, porte-monnaie et paiements des professionnels, code de parrainage, favoris. Mouss ne collecte aucune donnée bancaire : les paiements par carte sont traités par Stripe.</p>
+<ul>
+  <li><b>Pourquoi et sur quelle base :</b> gérer ton compte, les réservations, la messagerie, les avis et les commissions (exécution du contrat) ; tenir la comptabilité (obligation légale) ; assurer la sécurité, prévenir la fraude, traiter les réclamations et litiges, améliorer le service (intérêt légitime de Mouss).</li>
+  <li><b>Position :</b> elle est calculée à partir de l'adresse saisie ou, si tu touches « Me localiser », à partir de la position de ton téléphone, uniquement pour afficher les distances. Elle n'est jamais montrée aux professionnels.</li>
+  <li><b>Présence des professionnels pendant un rendez-vous :</b> pour prouver la réalisation des prestations et prévenir les fraudes à la commission (intérêt légitime), l'application du professionnel transmet sa position <b>uniquement pendant un rendez-vous confirmé</b> (de 3 heures avant à 2 heures après) et <b>seulement quand l'application est ouverte</b>. Mouss enregistre uniquement la <b>distance</b> jusqu'à l'adresse du rendez-vous et l'heure, jamais les coordonnées GPS. Ces informations ne sont pas montrées au client, ne servent à aucune autre fin, et sont effacées automatiquement 2 mois après le rendez-vous (1 an en cas de réclamation ou de fraude suspectée, le temps de traiter le litige). Le professionnel en est informé dans l'application avant toute utilisation. Il peut s'y opposer en écrivant à l'adresse de contact ; dans ce cas, l'arrivée ne pourra pas être prouvée en cas de litige.</li>
+  <li><b>Vérification des professionnels :</b> un professionnel peut envoyer une pièce d'identité (carte d'identité, passeport, titre de séjour ou permis de conduire). Elle est stockée dans un espace privé, consultable uniquement par l'équipe Mouss, et supprimée dès la vérification terminée ; seuls la mention « Identité vérifiée », le type de pièce et la date sont conservés.</li>
+  <li><b>Qui les voit :</b> le professionnel voit le nom et l'adresse du client pour le rendez-vous, et son téléphone une fois le rendez-vous confirmé ; le client voit le nom du professionnel, sa ville et, une fois le rendez-vous confirmé, son téléphone. L'adresse du professionnel n'est jamais montrée aux clients. L'équipe Mouss peut lire les conversations liées à un rendez-vous, uniquement pour traiter une réclamation, un litige ou une fraude. Les données ne sont jamais vendues.</li>
+  <li><b>Prestataires :</b> Supabase (hébergement des données et des comptes ; région : <span class="completer">à compléter</span>), Stripe (paiements des professionnels), GitHub Pages (hébergement du site, sans données de compte), OpenStreetMap / Photon (conversion des adresses en position). Lorsque des données sont transférées hors de l'Union européenne, elles sont encadrées par des garanties appropriées (clauses contractuelles types de la Commission européenne ou décision d'adéquation).</li>
+  <li><b>Combien de temps :</b> les données du compte sont conservées tant que le compte est actif, puis supprimées ou anonymisées, sauf celles que la loi impose de garder (pièces comptables : 10 ans) ou nécessaires à un litige en cours. Données de présence : 2 mois (1 an en cas de litige). Pièce d'identité : supprimée dès la vérification.</li>
+  <li><b>Tes droits :</b> accès, rectification, effacement, limitation, opposition, portabilité, et directives sur le sort de tes données après ton décès. Écris à l'adresse de contact ; une réponse t'est donnée sous un mois. Tu peux aussi adresser une réclamation à la CNIL (www.cnil.fr).</li>
+  <li><b>Cookies et stockage :</b> Mouss n'utilise ni publicité ni traceurs de mesure d'audience. Seul un stockage technique sur ton appareil (session de connexion, langue, préférences) est utilisé, indispensable au fonctionnement : il ne nécessite pas de consentement.</li>
+  <li><b>Sécurité :</b> accès protégés par mot de passe, échanges chiffrés (HTTPS), droits d'accès limités au strict nécessaire.</li>
 </ul>
 
 <h2 id="responsabilite">9. Responsabilité</h2>
