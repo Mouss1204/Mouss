@@ -172,6 +172,10 @@ async function ficheProPublique(lien, connecte) {
     return vitrine();
   }
   const dv = f.devise || 'EUR';
+  db.rpc('modes_paiement', { p_pro: f.id }).then(({ data: m }) => {
+    const z = $('fichePaie'); if (!z || !m) return;
+    z.textContent = m.carte && m.especes ? '💶 Espèces · 💳 Carte bancaire acceptées' : m.carte ? '💳 Carte bancaire uniquement' : '💶 Espèces uniquement';
+  });
   const prixDe = p => p.prix != null ? Number(p.prix) : convertir(p.prix_base, dv);
   const client = connecte && etat.profil && etat.profil.role === 'client';
   const url = lienSite() + '?pro=' + encodeURIComponent(f.lien || f.id);
@@ -206,6 +210,7 @@ async function ficheProPublique(lien, connecte) {
     ${client && typeof coeurFavori === 'function' ? `<p>${coeurFavori(f.id, true)}</p>` : ''}
     ${f.nb_avis ? `<p><span class="etoiles">${etoiles(f.note)}</span> <span class="doux">${String(f.note).replace('.', ',')} · ${f.nb_avis} avis</span></p>` : '<p class="doux" style="font-size:.85rem">Nouveau sur Mouss</p>'}
     ${f.bio ? `<p class="doux">${esc(f.bio)}</p>` : ''}
+    <p class="doux" style="font-size:.85rem" id="fichePaie"></p>
     ${connecte ? '' : `
       <button class="btn" onclick="vitrineInscription('client')">Réserver avec ${esc((f.nom || '').split(' ')[0] || 'ce pro')}</button>
       <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
@@ -1042,16 +1047,33 @@ function blocPaiementCarte() {
     const z = $('blocCarte');
     if (!z) return;
     const { data: c } = await db.from('comptes_stripe').select('paiements_ok, virements_ok, complet').eq('pro_id', etat.profil.id).maybeSingle();
-    z.innerHTML = c && c.paiements_ok ? `
+    const { data: pr } = await db.from('profiles').select('paiements').eq('id', etat.profil.id).maybeSingle();
+    const choix = (pr && pr.paiements) || 'les_deux';
+    const actif = !!(c && c.paiements_ok);
+    const radio = (v, txt, off) => `<label class="optFourn" style="${off ? 'opacity:.45' : ''}"><input type="radio" name="choixPaie" ${choix === v ? 'checked' : ''} ${off ? 'disabled' : ''} onchange="choisirPaiements('${v}')"> ${txt}</label>`;
+    const choixHtml = `
+      <div class="sous" style="margin-top:14px">Comment tes clientes te paient</div>
+      ${radio('especes', '💶 Espèces uniquement')}
+      ${radio('les_deux', '💶 + 💳 Espèces et carte', !actif)}
+      ${radio('carte', '💳 Carte uniquement', !actif)}
+      ${actif ? '' : '<p class="fourchette">Active d\'abord le paiement par carte pour accepter la carte.</p>'}
+      <div id="msgPaie" class="msg"></div>
+      <p class="doux" style="font-size:.8rem">Ton choix est affiché sur ta fiche et au moment de la réservation.</p>`;
+    z.innerHTML = (actif ? `
       <h3>💳 Paiement par carte activé</h3>
       <p class="doux" style="font-size:.85rem">Tes clientes peuvent payer par carte. L'argent est versé automatiquement sur ton compte bancaire.</p>
       <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mon argent reçu par carte</button>`
       : `
       <h3>💳 Accepte la carte bancaire</h3>
       <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Activation gratuite en 3 minutes, <b>sans créer de compte Stripe</b> : un seul formulaire sécurisé (identité + IBAN), obligatoire par la loi pour recevoir des paiements. Mouss ne voit jamais tes coordonnées bancaires. Seuls les frais de Stripe sont déduits de chaque paiement carte (environ 1,5 % + 0,25 € en Europe).</p>
-      <button class="btn" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'ouverture de mon compte' : 'Activer le paiement par carte'}</button>`;
+      <button class="btn" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'ouverture de mon compte' : 'Activer le paiement par carte'}</button>`) + choixHtml;
   }, 0);
   return `<div class="carte" id="blocCarte"><p class="doux">Chargement…</p></div>`;
+}
+async function choisirPaiements(v) {
+  const { error } = await db.from('profiles').update({ paiements: v }).eq('id', etat.profil.id);
+  if (error) return alert(traduire(error));
+  message('msgPaie', v === 'especes' ? 'Espèces uniquement ✓' : v === 'carte' ? 'Carte uniquement ✓' : 'Espèces et carte ✓', true);
 }
 async function ouvrirCompteStripe() {
   try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'onboarding' }); location.href = url; }
@@ -1281,3 +1303,13 @@ async function lancerRecherche(q) {
   ].join('');
   z.innerHTML = html || `<p class="doux" style="margin-top:8px">Aucun résultat pour « ${esc(q)} ». Essaie un autre mot.</p>`;
 }
+
+// ---------- Performance : les images se chargent seulement quand elles arrivent à l'écran ----------
+(function () {
+  const base = window.afficher;
+  if (typeof base !== 'function') return;
+  window.afficher = function (html) {
+    if (typeof html === 'string') html = html.replace(/<img(?![^>]*\bloading=)/g, '<img loading="lazy" decoding="async"');
+    return base.apply(this, arguments.length > 1 ? [html, ...[].slice.call(arguments, 1)] : [html]);
+  };
+})();
