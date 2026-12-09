@@ -117,6 +117,9 @@ function allerNotif(n) {
   const conv = ['message', 'proposition'].includes(n.type);
   if (conv && n.reservation_id && typeof ouvrirConversation === 'function') return ouvrirConversation(n.reservation_id);
   if (role === 'admin') {
+    if (n.type === 'inscription' && n.cible_id && typeof admProfil === 'function') { activerMenu('tableau'); return admProfil(n.cible_id); }
+    if (n.type === 'photo' && typeof admPhotos === 'function') { activerMenu('tableau'); return admPhotos(); }
+    if (n.type === 'moderation' && typeof admModeration === 'function') { activerMenu('tableau'); return admModeration(); }
     if (n.type === 'reclamation_admin' && typeof admReclamations === 'function') { activerMenu('tableau'); return admReclamations(); }
     if (n.type === 'verification_admin' && typeof admVerifications === 'function') { activerMenu('tableau'); return admVerifications(); }
     if (['fraude', 'sanction'].includes(n.type) && typeof admSuivi === 'function') { activerMenu('tableau'); return admSuivi(); }
