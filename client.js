@@ -185,6 +185,9 @@ function espaceClient() {
 
 // 1. Univers (+ formules)
 async function cliReserver() {
+  // Arrivée par le lien d'un pro : on ouvre sa fiche
+  if (typeof _ficheLien !== 'undefined' && _ficheLien && typeof ficheProPublique === 'function') return ficheProPublique(_ficheLien, true);
+  resa.proCible = null;
   if (!_catalogue.length || Date.now() - _catalogueLe > 10 * 60 * 1000) {
     chargement();
     const { data, error } = await db.from('prestations').select('*').eq('actif', true).order('ordre');
@@ -203,7 +206,9 @@ async function cliReserver() {
     <div class="carte choix univers" onclick="cliFormules()" style="border-left-color:var(--vert)">
       <h3>✦ Formules et offres</h3>
       <p class="doux">Plusieurs prestations réunies, avec réduction et options offertes</p>
-    </div>`);
+    </div>
+    <div id="mesFavoris"></div>`);
+  if (typeof afficherFavoris === 'function') afficherFavoris();
 }
 
 // 2. Femme, homme ou enfant
@@ -449,6 +454,7 @@ async function cliChoisirPro() {
     const prem = p => (notes[p.id] && notes[p.id].premium) ? 0 : 1;
     pros.sort((a, b) => bas(a) - bas(b) || prem(a) - prem(b) || (dist[a.id] ?? 1e9) - (dist[b.id] ?? 1e9));
   }
+  if (resa.proCible) pros = pros.filter(p => p.id === resa.proCible);
   _prosListe = {};
   const deps = await Promise.all(pros.map(p => moi.lat != null
     ? db.rpc('prix_deplacement', { p_pro: p.id, p_lat: moi.lat, p_lon: moi.lon, p_region: moi.region, p_ville: moi.ville })
@@ -461,6 +467,7 @@ async function cliChoisirPro() {
     const dep = d && !d.error ? Number(d.data || 0) : null;
     _prosListe[p.id] = { ...p, notes: notes[p.id] || null, distance: dist[p.id] ?? null, prix, prixFourniture: x.prix_fourniture != null ? prixResa(x.prix_fourniture) : null, depEstime: dep };
   });
+  if (typeof filtrerPros === 'function') pros = await filtrerPros(pros);
   const barreLoc = `
     <div class="carte" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <div style="flex:1 1 180px">
@@ -480,9 +487,12 @@ async function cliChoisirPro() {
     <h2>${esc(presta.nom)}</h2>
     <p class="doux" style="margin-bottom:18px">${dureeResa()} min${res ? ' · ' + res : ''}</p>
     ${totalPros ? barreLoc : ''}
+    ${totalPros && typeof barreFiltres === 'function' ? barreFiltres() : ''}
+    ${totalPros && !pros.length && typeof barreFiltres === 'function' && (_filtres.auj || _filtres.note4 || _filtres.fav) ? `<div class="carte"><p class="doux">Aucun pro ne correspond à ces filtres.</p></div>` : ''}
     ${!pros.length && totalPros ? `<div class="carte"><p class="doux">Aucun coiffeur dans un rayon de ${_rayon} km. Élargis la distance.</p></div>` : ''}
     ${pros.length
-      ? `<p class="doux" style="margin-bottom:12px">Choisis ton coiffeur :</p>` + pros.map(p => {
+      ? `<p class="doux" style="margin-bottom:4px">Choisis ton coiffeur :</p>
+         <p class="fourchette" style="margin-bottom:12px">Classement : pros recommandés et <b>Premium</b> (abonnement payant à Mouss) en premier, puis distance et note. <a href="conditions.html#classement" target="_blank" style="color:var(--gris)">En savoir plus</a></p>` + pros.map(p => {
         const f = _prosListe[p.id];
         const affiche = f.depEstime != null ? fmtPrix(f.prix + f.depEstime, f.devise) : 'dès ' + fmtPrix(f.prix, f.devise);
         const apporte = presta.fourniture && f.prixFourniture != null
@@ -492,7 +502,7 @@ async function cliChoisirPro() {
           <div style="display:flex;gap:12px;align-items:center">
             ${typeof avatarHtml === 'function' ? avatarHtml(p.photo_url, p.nom) : ''}
             <div style="flex:1;display:flex;justify-content:space-between;gap:10px">
-              <h3>${esc(p.nom || 'Coiffeur Mouss')}</h3>
+              <h3>${esc(p.nom || 'Coiffeur Mouss')}${typeof coeurFavori === 'function' ? ' ' + coeurFavori(p.id) : ''}</h3>
               <span class="prix">${affiche}</span>
             </div>
           </div>
@@ -728,7 +738,7 @@ async function cliConfirmer() {
 async function cliMesRdv() {
   chargement();
   const { data, error } = await db.from('reservations')
-    .select('id, debut, fin, prix, devise, adresse, ville, statut, longueur, couleur, fourniture_par_pro, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
+    .select('id, debut, fin, prix, devise, adresse, ville, statut, longueur, couleur, fourniture_par_pro, absence_client, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
     .eq('client_id', etat.profil.id).order('debut', { ascending: false }).limit(50);
   if (error) return erreurEcran(error);
   const [mesAvis, mesRecl] = await Promise.all([
@@ -762,7 +772,7 @@ async function cliMesRdv() {
       <p class="doux">avec ${esc(r.pro && r.pro.nom)}${r.statut === 'confirmee' && r.pro && r.pro.telephone ? ' · ' + esc(r.pro.telephone) : ''}</p>
       ${actif(r) && r.statut === 'confirmee' && r.pro && r.pro.telephone
         ? `<a class="btn contour" style="display:inline-block;text-decoration:none;margin:8px 0 4px" href="tel:${esc(String(r.pro.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler ${esc(r.pro.nom || 'mon coiffeur')}</a>` : ''}
-      <p class="statut-${r.statut}" style="font-size:.85rem;margin-top:4px">${libelle[r.statut]}</p>
+      <p class="statut-${r.statut}" style="font-size:.85rem;margin-top:4px">${r.absence_client ? 'Absence signalée par le coiffeur' : libelle[r.statut]}</p>
       ${actif(r) ? `
         ${typeof ouvrirConversation === 'function'
           ? `<button class="lien" onclick="ouvrirConversation('${r.id}')">💬 Messages et changement d'horaire</button><br>` : ''}
@@ -770,6 +780,8 @@ async function cliMesRdv() {
       ${r.statut === 'terminee' ? (avisDe[r.id]
         ? `<p class="doux" style="font-size:.85rem;margin-top:6px">Ton avis : <span class="etoiles">${etoiles(avisDe[r.id].note)}</span></p>`
         : `<button class="btn" style="margin-top:10px" onclick="cliAvis('${r.id}')">★ Laisser un avis</button>`) : ''}
+      ${r.statut === 'terminee' && !r.formule_id && r.prestation_id && typeof cliReserverChez === 'function'
+        ? `<button class="btn contour" style="margin-top:8px" onclick="cliReserverChez('${r.pro_id}', ${r.prestation_id})">↻ Reprendre rendez-vous</button>` : ''}
       ${reclDe[r.id]
         ? `<p class="doux" style="font-size:.8rem;margin-top:6px">⚠ ${libRecl[reclDe[r.id].statut]}</p>`
         : (['confirmee', 'terminee', 'annulee'].includes(r.statut) && new Date(r.debut).getTime() > maintenant - 30 * 86400000
