@@ -72,7 +72,7 @@ async function proPlanning() {
   const moi = etat.profil.id;
   const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif, monPf] = await Promise.all([
     db.from('reservations')
-      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
+      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
       .eq('pro_id', moi).in('statut', ['en_attente', 'confirmee']).order('debut').limit(100),
     db.from('pro_prestations').select('prestation_id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('disponibilites').select('id', { count: 'exact', head: true }).eq('pro_id', moi),
@@ -87,7 +87,9 @@ async function proPlanning() {
   let html = `<h2>Mon planning</h2>`
     + (typeof blocPortefeuille === 'function' ? blocPortefeuille(monPf) : '')
     + blocQualite(sanction.data, mesNotes.data)
-    + (typeof blocVerification === 'function' && !maVerif.error ? blocVerification(maVerif.data) : '');
+    + (typeof blocVerification === 'function' && !maVerif.error ? blocVerification(maVerif.data) : '')
+    + (typeof blocInfoLocalisation === 'function' ? blocInfoLocalisation() : '')
+    + (typeof blocLienPublic === 'function' ? blocLienPublic() : '');
   const manque = [];
   if (!nbPresta.count) manque.push('<b>tes univers et tes prestations</b>');
   if (!nbHoraires.count) manque.push('<b>tes horaires</b>');
@@ -106,8 +108,9 @@ async function proPlanning() {
     const p = r.prestation || {};
     const dv = r.devise || maDevise();
     const titre = r.formule ? `✦ Formule ${esc(r.formule.nom)}` : esc(p.nom);
-    const tel = r.client && r.client.telephone ? ` · ${esc(r.client.telephone)}` : '';
-    const appel = r.client && r.client.telephone
+    // Téléphone de la cliente visible seulement une fois le rendez-vous confirmé
+    const tel = r.statut === 'confirmee' && r.client && r.client.telephone ? ` · ${esc(r.client.telephone)}` : '';
+    const appel = r.statut === 'confirmee' && r.client && r.client.telephone
       ? `<a class="btn contour" style="text-decoration:none;text-align:center" href="tel:${esc(String(r.client.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler</a>` : '';
     const details = [
       r.longueur && r.longueur !== 'mi_longue' ? nomsLongueur[r.longueur] : (p.selon_longueur ? 'Mi-longue' : ''),
@@ -131,13 +134,16 @@ async function proPlanning() {
           <div style="color:var(--or);font-weight:600"><span>Total payé par la cliente</span><span>${fmtPrix(r.prix, dv)}</span></div>
         </div>
         <p class="doux">${esc(r.client && r.client.nom)}${tel}</p>
+        ${r.arrivee_le ? `<p class="vert" style="font-size:.85rem">📍 Arrivée signalée à ${fmtHeure(r.arrivee_le)}${r.arrivee_distance_m != null ? ' (à ' + r.arrivee_distance_m + ' m)' : ''}</p>` : ''}
         <p class="doux">${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>
         ${r.note ? `<p class="doux" style="font-style:italic">« ${esc(r.note)} »</p>` : ''}
         <div class="actions">
           ${r.statut === 'en_attente' ? `<button class="btn" onclick="proStatut('${r.id}','confirmee')">Confirmer</button>` : ''}
-          ${r.statut === 'confirmee' && passe ? `<button class="btn" onclick="proStatut('${r.id}','terminee')">Terminé</button>` : ''}
+          ${typeof boutonArrivee === 'function' ? boutonArrivee(r) : ''}
+          ${r.statut === 'confirmee' && passe ? `<button class="btn" onclick="${typeof proTerminer === 'function' ? `proTerminer('${r.id}', ${!!r.arrivee_le})` : `proStatut('${r.id}','terminee')`}">Terminé</button>` : ''}
+          ${r.statut === 'confirmee' && passe && typeof proAbsence === 'function' ? `<button class="btn contour" onclick="proAbsence('${r.id}')">Cliente absente</button>` : ''}
           ${appel}
-          <button class="btn contour" onclick="proStatut('${r.id}','annulee')">${r.statut === 'en_attente' ? 'Refuser' : 'Annuler'}</button>
+          <button class="btn contour" onclick="${typeof proAnnuler === 'function' ? `proAnnuler('${r.id}', '${r.statut}')` : `proStatut('${r.id}','annulee')`}">${r.statut === 'en_attente' ? 'Refuser' : 'Annuler'}</button>
         </div>
         ${typeof ouvrirConversation === 'function'
           ? `<button class="lien" onclick="ouvrirConversation('${r.id}')">💬 Messages et changement d'horaire</button>` : ''}
