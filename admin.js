@@ -61,6 +61,18 @@ async function admTableau() {
       <div class="stat"><b>${mois.count ?? 0}</b><span>Réservations ce mois</span></div>
       <div class="stat"><b>${att.count ?? 0}</b><span>En attente</span></div>
     </div>
+    <div class="carte choix" onclick="admSuivi()" style="border-left-color:var(--rouge)">
+      <h3>🛡 Suivi des rendez-vous et fraudes</h3>
+      <p class="doux">Arrivées des pros, annulations avec motif, fraudes suspectées, commissions gardées</p>
+    </div>
+    <div class="carte choix" onclick="admAnnonce()" style="border-left-color:var(--or)">
+      <h3>✉ Envoyer un message</h3>
+      <p class="doux">À tous les pros, à toutes les clientes ou à tout le monde (pour une seule personne : bouton « Écrire » dans Comptes)</p>
+    </div>
+    <div class="carte choix" onclick="admStats()" style="border-left-color:var(--vert)">
+      <h3>📊 Statistiques</h3>
+      <p class="doux">Inscrits, rendez-vous, absences, commissions et Premium du mois</p>
+    </div>
     <div class="carte choix" onclick="admReclamations()" style="${recl.count ? 'border-left-color:var(--rouge)' : ''}">
       <h3>⚠ Réclamations et avis</h3>
       <p class="doux">${recl.count ? `<b style="color:var(--rouge)">${recl.count} réclamation(s) à traiter</b>` : 'Aucune réclamation en attente'} · modérer les avis</p>
@@ -165,6 +177,7 @@ function admListeComptes() {
       <p class="doux" style="font-size:.75rem">Inscrit le ${new Date(c.created_at).toLocaleDateString('fr-FR')}${c.actif ? '' : ' · désactivé'}</p>
       ${c.role === 'admin' ? '' : `
         <div class="actions">
+          <button class="btn contour" onclick="admEcrire('${c.id}')">✉ Écrire</button>
           <button class="btn contour" onclick="admRole('${c.id}', '${c.role === 'pro' ? 'client' : 'pro'}')">${c.role === 'pro' ? 'Passer client' : 'Passer pro'}</button>
           <button class="btn contour" style="${c.actif ? 'border-color:var(--rouge);color:var(--rouge)' : ''}" onclick="admActif('${c.id}', ${!c.actif})">${c.actif ? 'Désactiver' : 'Réactiver'}</button>
         </div>
