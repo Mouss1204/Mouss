@@ -69,16 +69,40 @@ async function decoderPhoto(fichier, cote) {
   }
   throw new Error('illisible');
 }
+// Copie le contenu de la photo en mémoire. Les photos du cloud (Google Photos)
+// arrivent parfois en retard : on réessaie plusieurs fois, avec plusieurs méthodes.
+function _lireParReader(f) {
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsArrayBuffer(f); });
+}
+async function copierFichier(fichier) {
+  const attentes = [0, 500, 1200, 2500, 4000];
+  let derniere;
+  for (const ms of attentes) {
+    if (ms) await new Promise(r => setTimeout(r, ms));
+    for (const lire of [f => f.arrayBuffer(), _lireParReader, f => new Response(f).arrayBuffer()]) {
+      try {
+        const buf = await lire(fichier);
+        if (buf && buf.byteLength) return new Blob([buf], { type: fichier.type || 'image/jpeg' });
+      } catch (e) { derniere = e; }
+    }
+  }
+  throw derniere || new Error('inaccessible');
+}
+
 // Lit la photo UNE seule fois (sur Android, certains fichiers ne se lisent qu'une fois)
 async function ouvrirPhoto(fichier, cote) {
   if (!fichier || (fichier.type && !/^image\//.test(fichier.type) && !estHeic(fichier))) throw new Error('Choisis une image (photo).');
   const mo = (fichier.size / 1048576).toFixed(1).replace('.', ',');
   const quoi = `${fichier.type || 'format inconnu'}, ${mo} Mo`;
-  let copie;
-  try {
-    copie = new Blob([await fichier.arrayBuffer()], { type: fichier.type || 'image/jpeg' });
-  } catch (e) {
-    throw new Error(`Photo inaccessible (${quoi}). Enregistre-la d'abord sur ton téléphone, puis réessaie.`);
+  let copie = fichier._copie;
+  if (!copie) {
+    try {
+      copie = await copierFichier(fichier);
+    } catch (e) {
+      // Dernier essai : décoder directement le fichier sans le copier
+      try { return await decoderPhoto(fichier, cote); } catch (e2) {}
+      throw new Error(`Photo inaccessible (${quoi}). Si elle est dans Google Photos (cloud), télécharge-la d'abord sur ton téléphone, puis réessaie.`);
+    }
   }
   try {
     return await decoderPhoto(copie, cote);
@@ -118,16 +142,13 @@ async function envoyerPhoto(fichier, cote, dossier, avecMini) {
     if (avecMini) petit = await versJpeg(img, 400, 0.7);
   } finally { if (img.close) img.close(); }
   const chemin = base + '.jpg';
-  const url = await envoyerFichier(grand, chemin);
-  if (!avecMini) return { chemin, url };
+  if (!avecMini) return { chemin, url: await envoyerFichier(grand, chemin) };
   const chemin_mini = base + '-mini.jpg';
-  try {
-    const url_mini = await envoyerFichier(petit, chemin_mini);
-    return { chemin, url, chemin_mini, url_mini };
-  } catch (e) {
-    db.storage.from('photos').remove([chemin]);
-    throw e;
-  }
+  // Les deux envois partent en même temps : plus rapide
+  const [a, b] = await Promise.allSettled([envoyerFichier(grand, chemin), envoyerFichier(petit, chemin_mini)]);
+  if (a.status === 'fulfilled' && b.status === 'fulfilled') return { chemin, url: a.value, chemin_mini, url_mini: b.value };
+  db.storage.from('photos').remove([chemin, chemin_mini]);
+  throw (a.status === 'rejected' ? a.reason : b.reason);
 }
 
 function cheminsDe(p) {
@@ -204,6 +225,8 @@ async function proPhotos() {
 async function proChangerAvatar(input) {
   const f = input.files && input.files[0];
   if (!f) return;
+  message('msgAvatar', 'Préparation de la photo…', true);
+  try { f._copie = await copierFichier(f); } catch (e) {}
   message('msgAvatar', 'Envoi de la photo…', true);
   try {
     const ancien = cheminDepuisUrl(etat.profil.photo_url);
@@ -231,6 +254,9 @@ async function proRetirerAvatar() {
 async function proAjouterPhotos(input, restantes) {
   const fichiers = [...(input.files || [])].slice(0, restantes);
   if (!fichiers.length) return;
+  // On copie tout de suite toutes les photos choisies (avant qu'Android ne les rende illisibles)
+  message('msgGal', fichiers.length > 1 ? `Préparation de ${fichiers.length} photos…` : 'Préparation de la photo…', true);
+  await Promise.all(fichiers.map(f => copierFichier(f).then(c => { f._copie = c; }).catch(() => {})));
   let n = 0;
   for (const f of fichiers) {
     message('msgGal', `Envoi de la photo ${n + 1} sur ${fichiers.length}…`, true);
