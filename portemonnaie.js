@@ -62,6 +62,8 @@ async function proPortefeuille() {
       <button class="btn" style="margin:0;width:auto;padding:0 18px" onclick="proRecharger()">Recharger</button>
     </div>
     <div class="msg" id="msgRech"></div>
+    ${Number(p.solde) > 0 ? `<button class="btn contour" style="margin-top:10px" onclick="proRetirerSolde()">💳 Retirer mon solde sur ma carte</button>
+    <p class="fourchette">Remboursé automatiquement sur la carte qui a servi à recharger. Envoyé tout de suite par Mouss ; ta banque l'affiche en général sous quelques jours.</p>` : ''}
 
     <div class="jour">Ma formule</div>
     <div class="carte" style="${!p.premium ? 'border-left-color:var(--vert)' : 'opacity:.85'}">
@@ -91,7 +93,17 @@ async function proPortefeuille() {
         <span class="nom">${esc(LIB_MOUV[m.type] || m.type)}<br><span class="doux" style="font-size:.75rem">${esc(m.libelle || '')} · ${new Date(m.created_at).toLocaleDateString('fr-FR')}</span></span>
         <b style="color:${Number(m.montant) >= 0 ? 'var(--vert)' : 'var(--creme)'};white-space:nowrap">${Number(m.montant) >= 0 ? '+' : ''}${fmtPrix(Number(m.montant))}</b>
       </div>`).join('') : '<p class="doux">Aucun mouvement pour le moment.</p>'}
-    <p class="doux" style="font-size:.75rem;margin-top:14px">Le solde sert uniquement à payer les services Mouss. Si tu quittes Mouss, ton solde restant t'est remboursé sur demande à ${esc(CONFIG.contactEmail)}.</p>`);
+    <p class="doux" style="font-size:.75rem;margin-top:14px">Le solde sert uniquement à payer les services Mouss. Tu peux retirer ton solde à tout moment avec le bouton « Retirer mon solde ». Pour toute question : ${esc(CONFIG.contactEmail)}.</p>`);
+}
+
+// Retrait du solde : remboursement automatique sur la carte de recharge
+async function proRetirerSolde() {
+  if (!confirm("Retirer tout ton solde ? Il sera remboursé sur la carte bancaire qui a servi à recharger ton porte-monnaie.")) return;
+  try {
+    const d = await appelFonction(FONCTION_RECHARGE, { retirer: true });
+    alert(`✅ ${fmtPrix(d.rendu, d.devise)} envoyés sur ta carte.` + (d.restant > 0 ? `\n${fmtPrix(d.restant, d.devise)} restent dans ton porte-monnaie (cadeaux ou corrections non remboursables sur carte : écris-nous).` : ''));
+  } catch (e) { alert(traduire(e)); }
+  if (typeof proPortefeuille === 'function') proPortefeuille();
 }
 
 // Recharge par carte : page de paiement sécurisée Stripe, puis retour dans Mouss
