@@ -106,8 +106,9 @@ async function proPlanning() {
     const p = r.prestation || {};
     const dv = r.devise || maDevise();
     const titre = r.formule ? `✦ Formule ${esc(r.formule.nom)}` : esc(p.nom);
-    const tel = r.client && r.client.telephone
-      ? ` · <a href="tel:${esc(r.client.telephone)}" style="color:var(--or)">${esc(r.client.telephone)}</a>` : '';
+    const tel = r.client && r.client.telephone ? ` · ${esc(r.client.telephone)}` : '';
+    const appel = r.client && r.client.telephone
+      ? `<a class="btn contour" style="text-decoration:none;text-align:center" href="tel:${esc(String(r.client.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler</a>` : '';
     const details = [
       r.longueur && r.longueur !== 'mi_longue' ? nomsLongueur[r.longueur] : (p.selon_longueur ? 'Mi-longue' : ''),
       r.couleur ? 'Couleur : ' + esc(r.couleur) : '',
@@ -135,6 +136,7 @@ async function proPlanning() {
         <div class="actions">
           ${r.statut === 'en_attente' ? `<button class="btn" onclick="proStatut('${r.id}','confirmee')">Confirmer</button>` : ''}
           ${r.statut === 'confirmee' && passe ? `<button class="btn" onclick="proStatut('${r.id}','terminee')">Terminé</button>` : ''}
+          ${appel}
           <button class="btn contour" onclick="proStatut('${r.id}','annulee')">${r.statut === 'en_attente' ? 'Refuser' : 'Annuler'}</button>
         </div>
         ${typeof ouvrirConversation === 'function'
@@ -311,9 +313,8 @@ async function proPrestations() {
   html += `
     <div class="sous">Étape 3 · Mon adresse de départ et mes déplacements</div>
     <p class="doux" style="margin-bottom:10px">Ton adresse sert à calculer la distance. Elle n'est jamais montrée aux clients, qui voient seulement le prix total.</p>
-    <label>Adresse de départ</label>
-    <input type="text" id="pAdrDep" placeholder="Rue, code postal, ville, pays" value="${esc(pr.adresse)}">
-    ${pr.ville ? `<p class="fourchette" style="margin-top:6px">Position enregistrée : ${esc(pr.ville)}${pr.region ? ' · ' + esc(pr.region) : ''}</p>` : ''}
+    ${champsAdresse('pd', pr, false)}
+    ${pr.lat && pr.ville ? `<p class="fourchette" style="margin-top:6px">Position enregistrée : ${esc(pr.ville)}${pr.region ? ' · ' + esc(pr.region) : ''}</p>` : ''}
     <div class="ligne" style="margin-top:12px">
       <span class="nom">Moins de 5 km<br><span class="fourchette">max ${fmtPrix(convertir(5))}</span></span>
       <input type="number" id="pDep" min="0" max="${convertir(5)}" step="1" value="${Number(pr.frais_deplacement || 0)}">
@@ -389,8 +390,9 @@ async function enregistrerPrestationsPro() {
   const moi = etat.profil.id;
   const sel = universCoches();
   if (!sel.length) return message('msg', 'Choisis au moins un univers.');
-  const adrDep = $('pAdrDep').value.trim();
-  if (!adrDep) return message('msg', 'Indique ton adresse de départ.');
+  const adr = lireAdresse('pd');
+  if (!adr.ville) return message('msg', 'Indique au moins ta ville de départ (et de préférence ta rue et ton code postal).');
+  const adrDep = texteAdresse(adr, etat.profil.pays);
   const dep = Number($('pDep').value || 0);
   const depRegion = Number($('pDepRegion').value || 0);
   const depAutre = Number($('pDepAutre').value || 0);
@@ -429,11 +431,11 @@ async function enregistrerPrestationsPro() {
   const geo = await geocoderAdresse(adrDep);
   if (!geo) {
     occupe(b, false, 'Enregistrer');
-    return message('msg', 'Adresse introuvable. Ajoute le code postal, la ville et le pays.');
+    return message('msg', 'Adresse introuvable : vérifie la rue, le code postal et la ville.');
   }
   occupe(b, true, 'Enregistrement…');
   const prof = await db.from('profiles').update({
-    univers: sel, adresse: adrDep, ville: geo.ville, region: geo.region, lat: geo.lat, lon: geo.lon,
+    univers: sel, adresse: adr.adresse, code_postal: adr.code_postal, ville: adr.ville, region: geo.region, lat: geo.lat, lon: geo.lon,
     frais_deplacement: dep, frais_region: depRegion, frais_autre_ville: depAutre
   }).eq('id', moi).select().single();
   let err = prof.error;
@@ -450,41 +452,59 @@ async function enregistrerPrestationsPro() {
   if (err) return message('msg', traduire(err));
   _miennes = {};
   garder.forEach(g => { _miennes[g.prestation_id] = g; });
-  message('msg', `Enregistré · ${garder.length} modèle(s) · départ : ${geo.ville || adrDep}${geo.region ? ' (' + geo.region + ')' : ''}.`, true);
+  message('msg', `Enregistré · ${garder.length} modèle(s) · départ : ${adr.ville}${geo.region ? ' (' + geo.region + ')' : ''}.`, true);
 }
 
-// ---------- FORMULES (réduction jusqu'à 30 % + options offertes) ----------
-let _mesPresta = [];
+// ---------- FORMULES (toute la gamme de tes univers, réduction jusqu'à 50 %, prix libre) ----------
+const REMISE_MAX = 50;
+let _mesPresta = [];   // ce que le pro propose déjà
+let _gamme = [];       // toutes les prestations de ses univers
 
 function prixDeMaPresta(mp) {
   return mp.prix != null ? Number(mp.prix) : convertir(mp.prestation.prix_base);
+}
+function _offreDe(id) { return _mesPresta.find(x => x.prestation_id === id); }
+function _prixGamme(p) {
+  const m = _offreDe(p.id);
+  if (m) return prixDeMaPresta(m);
+  const champ = $('fp-' + p.id);
+  const v = champ ? Number(String(champ.value).replace(',', '.')) : NaN;
+  return v > 0 ? v : convertir(p.prix_base);
 }
 
 async function proFormules(modeleId) {
   chargement();
   const moi = etat.profil.id;
-  const [mes, formules, modeles] = await Promise.all([
+  const univers = etat.profil.univers || [];
+  const [mes, formules, modeles, gamme] = await Promise.all([
     db.from('pro_prestations').select('prestation_id, prix, prestation:prestations(id, nom, prix_base, duree_minutes, categorie, actif)').eq('pro_id', moi),
     db.from('formules').select('id, nom, description, remise_pct, actif, formule_items(prestation_id, offerte)').eq('pro_id', moi).order('created_at'),
-    db.from('formules').select('id, nom, description, remise_pct, formule_items(prestation_id, offerte)').is('pro_id', null).eq('actif', true)
+    db.from('formules').select('id, nom, description, remise_pct, formule_items(prestation_id, offerte)').is('pro_id', null).eq('actif', true),
+    univers.length
+      ? db.from('prestations').select('id, nom, prix_base, prix_min, prix_max, duree_minutes, categorie, univers, actif, ordre').eq('actif', true).in('univers', univers).order('ordre')
+      : Promise.resolve({ data: [] })
   ]);
   if (mes.error) return erreurEcran(mes.error);
   if (formules.error) return erreurEcran(formules.error);
+  if (gamme.error) return erreurEcran(gamme.error);
   _mesPresta = mes.data.filter(m => m.prestation && m.prestation.actif);
-  const nomDe = id => { const m = _mesPresta.find(x => x.prestation_id === id); return m ? m.prestation.nom : 'Prestation retirée'; };
+  _gamme = gamme.data || [];
+  // Les prestations déjà proposées hors de ses univers restent disponibles
+  _mesPresta.forEach(m => { if (!_gamme.some(g => g.id === m.prestation_id)) _gamme.push({ ...m.prestation, univers: null }); });
+  const nomDe = id => { const g = _gamme.find(x => x.id === id); return g ? g.nom : 'Prestation retirée'; };
 
   let html = `<h2>Mes formules</h2>
-    <p class="doux" style="margin-bottom:14px">Regroupe plusieurs prestations (coiffure, maquillage, cils, ongles…) avec une réduction jusqu'à 30 %, et offre des options si tu le souhaites.</p>`;
+    <p class="doux" style="margin-bottom:14px">Compose tes formules avec toute la gamme de tes univers, fixe ton prix (jusqu'à ${REMISE_MAX} % de réduction) et offre des options si tu le souhaites.</p>`;
 
-  if (!_mesPresta.length) {
-    afficher(html + `<div class="carte"><p class="doux">Choisis d'abord tes prestations dans l'onglet <b>Prestations</b>.</p></div>`);
+  if (!_gamme.length) {
+    afficher(html + `<div class="carte"><p class="doux">Choisis d'abord tes univers dans l'onglet <b>Prestations</b>.</p></div>`);
     return;
   }
 
   for (const f of formules.data) {
     const items = f.formule_items || [];
     const total = items.filter(i => !i.offerte).reduce((s, i) => {
-      const m = _mesPresta.find(x => x.prestation_id === i.prestation_id);
+      const m = _offreDe(i.prestation_id);
       return s + (m ? prixDeMaPresta(m) : 0);
     }, 0);
     const final = Math.round(total * (1 - Number(f.remise_pct) / 100));
@@ -520,6 +540,22 @@ async function proFormules(modeleId) {
   const preCoche = {};
   if (modele) (modele.formule_items || []).forEach(i => { preCoche[i.prestation_id] = i; });
 
+  // Liste groupée par univers puis catégorie ; ce que le pro propose déjà en premier
+  let liste = '', groupe = '';
+  const tri = [..._gamme].sort((a, b) => (_offreDe(b.id) ? 1 : 0) - (_offreDe(a.id) ? 1 : 0) || String(a.univers || '').localeCompare(String(b.univers || '')) || (a.ordre || 0) - (b.ordre || 0));
+  for (const p of tri) {
+    const m = _offreDe(p.id);
+    const g = m ? 'Mes prestations' : (p.categorie || 'Autres prestations');
+    if (g !== groupe) { liste += `<p class="doux" style="margin:12px 0 6px;font-weight:600">${esc(g)}</p>`; groupe = g; }
+    liste += `
+      <div class="ligne">
+        <input type="checkbox" id="fi-${p.id}" ${preCoche[p.id] ? 'checked' : ''} onchange="proApercuFormule()">
+        <span class="nom">${esc(p.nom)}<br><span class="fourchette">${m ? fmtPrix(prixDeMaPresta(m)) + ' · ' : ''}${p.duree_minutes} min</span></span>
+        ${m ? '' : `<input type="number" id="fp-${p.id}" min="1" step="1" style="width:84px" placeholder="${convertir(p.prix_base)}" title="Ton prix" oninput="proApercuFormule()">`}
+        <label class="petit"><input type="checkbox" id="fo-${p.id}" ${preCoche[p.id] && preCoche[p.id].offerte ? 'checked' : ''} onchange="proApercuFormule()"> Offerte</label>
+      </div>`;
+  }
+
   html += `
     <div class="sous">${modele ? 'Nouvelle formule depuis le modèle' : 'Créer une formule'}</div>
     <label>Nom de la formule</label>
@@ -527,15 +563,12 @@ async function proFormules(modeleId) {
     <label>Description (optionnel)</label>
     <input id="fDesc" placeholder="Ex : Coiffure, maquillage et ongles" value="${modele && modele.description ? esc(modele.description) : ''}">
     <label>Prestations incluses</label>
-    ${_mesPresta.map(mp => `
-      <div class="ligne">
-        <input type="checkbox" id="fi-${mp.prestation_id}" ${preCoche[mp.prestation_id] ? 'checked' : ''} onchange="proApercuFormule()">
-        <span class="nom">${esc(mp.prestation.nom)}<br><span class="fourchette">${fmtPrix(prixDeMaPresta(mp))} · ${mp.prestation.duree_minutes} min</span></span>
-        <label class="petit"><input type="checkbox" id="fo-${mp.prestation_id}" ${preCoche[mp.prestation_id] && preCoche[mp.prestation_id].offerte ? 'checked' : ''} onchange="proApercuFormule()"> Offerte</label>
-      </div>`).join('')}
-    ${modele ? `<p class="fourchette">Les prestations du modèle que tu ne proposes pas ne sont pas reprises.</p>` : ''}
-    <label>Réduction (0 à 30 %)</label>
-    <input type="number" id="fRemise" min="0" max="30" step="1" value="${modele ? Number(modele.remise_pct) : 10}" oninput="proApercuFormule()">
+    <p class="fourchette" style="margin-bottom:6px">Coche au moins deux prestations. Pour celles que tu ne proposes pas encore, indique ton prix (sinon le prix conseillé s'applique) : elles seront aussi ajoutées à ta fiche.</p>
+    ${liste}
+    <label>Réduction (0 à ${REMISE_MAX} %)</label>
+    <input type="number" id="fRemise" min="0" max="${REMISE_MAX}" step="1" value="${modele ? Math.min(REMISE_MAX, Number(modele.remise_pct)) : 10}" oninput="proApercuFormule()">
+    <label>Ou fixe directement le prix de ta formule</label>
+    <input type="number" id="fPrix" min="1" step="1" placeholder="Prix final" oninput="proPrixFormule()">
     <div class="detailPrix" id="fApercu"></div>
     <button class="btn" id="btnF" onclick="proCreerFormule()">Créer la formule</button>
     <div class="msg" id="msgF"></div>`;
@@ -543,42 +576,80 @@ async function proFormules(modeleId) {
   proApercuFormule();
 }
 
-function proApercuFormule() {
-  const zone = $('fApercu');
-  if (!zone) return;
-  const remise = Math.min(30, Math.max(0, Number($('fRemise').value || 0)));
+function _totauxFormule() {
   let total = 0, offert = 0, nb = 0, nbPayant = 0;
-  for (const mp of _mesPresta) {
-    if (!$('fi-' + mp.prestation_id).checked) continue;
+  for (const p of _gamme) {
+    const c = $('fi-' + p.id);
+    if (!c || !c.checked) continue;
     nb++;
-    const prix = prixDeMaPresta(mp);
-    if ($('fo-' + mp.prestation_id).checked) offert += prix;
+    const prix = _prixGamme(p);
+    if ($('fo-' + p.id).checked) offert += prix;
     else { total += prix; nbPayant++; }
   }
+  return { total, offert, nb, nbPayant };
+}
+
+// Le pro tape un prix final : on en déduit la réduction (plafonnée à 50 %)
+function proPrixFormule() {
+  const { total } = _totauxFormule();
+  const prix = Number($('fPrix').value || 0);
+  if (total > 0 && prix > 0) {
+    const r = Math.round((1 - prix / total) * 100);
+    $('fRemise').value = Math.min(REMISE_MAX, Math.max(0, r));
+  }
+  proApercuFormule(true);
+}
+
+function proApercuFormule(depuisPrix) {
+  const zone = $('fApercu');
+  if (!zone) return;
+  const remise = Math.min(REMISE_MAX, Math.max(0, Number($('fRemise').value || 0)));
+  const { total, offert, nb, nbPayant } = _totauxFormule();
   const final = Math.round(total * (1 - remise / 100));
+  if (!depuisPrix && $('fPrix')) $('fPrix').value = nb && total ? final : '';
   const valeur = total + offert;
   const economie = valeur - final;
+  const prixTape = Number(($('fPrix') && $('fPrix').value) || 0);
+  const tropBas = depuisPrix && total > 0 && prixTape > 0 && prixTape < Math.round(total * (1 - REMISE_MAX / 100));
   zone.innerHTML = nb
     ? `<div><span>Valeur des prestations</span><span>${fmtPrix(valeur)}</span></div>
        ${offert ? `<div><span>Offert</span><span>−${fmtPrix(offert)}</span></div>` : ''}
        <div><span>Réduction ${remise} %</span><span>−${fmtPrix(total - final)}</span></div>
        <div style="color:var(--or);font-weight:600"><span>Prix de la formule</span><span>${fmtPrix(final)}</span></div>
-       <div class="${economie / valeur > 0.4 ? 'orange' : 'fourchette'}"><span>Économie pour la cliente</span><span>${Math.round(economie / valeur * 100)} %</span></div>
+       <div class="${valeur && economie / valeur > 0.5 ? 'orange' : 'fourchette'}"><span>Économie pour la cliente</span><span>${valeur ? Math.round(economie / valeur * 100) : 0} %</span></div>
+       ${tropBas ? `<div class="orange"><span>Réduction plafonnée à ${REMISE_MAX} % : prix minimum ${fmtPrix(Math.round(total * (1 - REMISE_MAX / 100)))}</span></div>` : ''}
+       ${nb < 2 ? '<div class="fourchette"><span>Coche au moins deux prestations.</span></div>' : ''}
        ${nbPayant ? '' : '<div class="rouge"><span>Il faut au moins une prestation payante</span></div>'}`
     : `<div class="fourchette"><span>Coche au moins deux prestations.</span></div>`;
 }
 
 async function proCreerFormule() {
   const nom = $('fNom').value.trim();
-  const remise = Number($('fRemise').value || 0);
+  const remise = Math.round(Number($('fRemise').value || 0));
   if (!nom) return message('msgF', 'Donne un nom à ta formule.');
-  if (remise < 0 || remise > 30) return message('msgF', 'La réduction doit être entre 0 et 30 %.');
-  const items = _mesPresta.filter(mp => $('fi-' + mp.prestation_id).checked)
-    .map(mp => ({ prestation_id: mp.prestation_id, offerte: $('fo-' + mp.prestation_id).checked }));
+  if (remise < 0 || remise > REMISE_MAX) return message('msgF', `La réduction doit être entre 0 et ${REMISE_MAX} %.`);
+  const coches = _gamme.filter(p => $('fi-' + p.id) && $('fi-' + p.id).checked);
+  const items = coches.map(p => ({ prestation_id: p.id, offerte: $('fo-' + p.id).checked }));
   if (items.length < 2) return message('msgF', 'Une formule contient au moins deux prestations.');
   if (!items.some(i => !i.offerte)) return message('msgF', 'Il faut au moins une prestation payante.');
+
+  // Prestations pas encore proposées : on vérifie le prix puis on les ajoute à la fiche du pro
+  const ajouts = [];
+  for (const p of coches) {
+    if (_offreDe(p.id)) continue;
+    const v = String($('fp-' + p.id).value).trim();
+    const prix = v === '' ? null : Number(v.replace(',', '.'));
+    const min = convertir(p.prix_min ?? 1), max = convertir(p.prix_max ?? 300);
+    if (prix !== null && (prix < min || prix > max)) return message('msgF', `${p.nom} : choisis un prix entre ${fmtPrix(min)} et ${fmtPrix(max)}.`);
+    ajouts.push({ pro_id: etat.profil.id, prestation_id: p.id, prix });
+  }
+
   const b = $('btnF');
   occupe(b, true, 'Création…');
+  if (ajouts.length) {
+    const a = await db.from('pro_prestations').upsert(ajouts, { onConflict: 'pro_id,prestation_id' });
+    if (a.error) { occupe(b, false, 'Créer la formule'); return message('msgF', traduire(a.error)); }
+  }
   const { data, error } = await db.from('formules').insert({
     pro_id: etat.profil.id, nom, description: $('fDesc').value.trim() || null, remise_pct: remise
   }).select().single();
