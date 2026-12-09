@@ -515,7 +515,10 @@ function ecranProfil() {
       <p class="doux" style="font-size:.78rem;margin-top:6px">🔒 ${p.role === 'pro'
         ? 'Ton adresse complète reste privée : les clientes voient seulement ta ville et la distance.'
         : 'Ton adresse complète reste privée : personne ne la voit, sauf le coiffeur de ton rendez-vous, une fois la réservation faite.'}</p>
-      ${p.role === 'pro' ? `<label>Présentation</label><textarea id="pBio" rows="3">${esc(p.bio)}</textarea>` : ''}
+      ${p.role === 'pro' ? `<label>Présentation</label><textarea id="pBio" rows="3">${esc(p.bio)}</textarea>
+      <label>Mes règles (affichées avant chaque réservation)</label>
+      <textarea id="pRegles" rows="5" maxlength="2000" placeholder="Ex : Venir avec les cheveux propres et démêlés. Retard de plus de 15 min = rendez-vous annulé. Prévenir 24 h avant en cas d'empêchement.">${esc(p.regles)}</textarea>
+      <p class="fourchette">La cliente devra les accepter avant de réserver.</p>` : ''}
       <button class="btn" id="btnGo">Enregistrer</button>
       <div class="msg" id="msg"></div>
     </form>
@@ -536,6 +539,7 @@ async function enregistrerProfil(e) {
     ...lireAdresse('pa')
   };
   if ($('pBio')) maj.bio = $('pBio').value.trim() || null;
+  if ($('pRegles')) maj.regles = $('pRegles').value.trim() || null;
   // Position GPS pour la distance (l'adresse reste privée)
   const p0 = etat.profil;
   if (maj.ville && (maj.adresse !== p0.adresse || maj.code_postal !== p0.code_postal || maj.ville !== p0.ville || !p0.lat)) {
