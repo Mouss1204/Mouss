@@ -1048,7 +1048,7 @@ function blocPaiementCarte() {
       <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mes paiements et retirer mon argent</button>`
       : `
       <h3>💳 Accepte la carte bancaire</h3>
-      <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Ouverture gratuite et sécurisée avec Stripe (pièce d'identité et coordonnées bancaires demandées par Stripe, jamais par Mouss).</p>
+      <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Ouverture gratuite et sécurisée avec Stripe (pièce d'identité et coordonnées bancaires demandées par Stripe, jamais par Mouss). Seuls les frais de Stripe sont déduits de chaque paiement carte (environ 1,5 % + 0,25 € en Europe).</p>
       <button class="btn" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'ouverture de mon compte' : 'Activer le paiement par carte'}</button>`;
   }, 0);
   return `<div class="carte" id="blocCarte"><p class="doux">Chargement…</p></div>`;
