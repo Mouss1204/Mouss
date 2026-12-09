@@ -130,6 +130,12 @@ async function envoyerMessage() {
   if (!texte || !_conv) return;
   const b = $('btnEnvoi');
   occupe(b, true);
+  // Modération : un message insultant, raciste, haineux, menaçant, sexuel ou politique n'est pas livré
+  const verif = await db.rpc('verifier_texte', { p_texte: texte, p_contexte: 'message', p_reservation: _conv.id });
+  if (!verif.error && verif.data) {
+    occupe(b, false);
+    return message('msgEnvoi', `Message non envoyé : il contient des propos interdits (${verif.data}). Merci de rester courtois et de ne parler que du rendez-vous.`);
+  }
   const { error } = await db.from('messages').insert({
     reservation_id: _conv.id, auteur_id: etat.profil.id, contenu: texte
   });
