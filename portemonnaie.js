@@ -4,7 +4,7 @@
 // La commission est prise dans le porte-monnaie quand le pro accepte un rendez-vous.
 
 const RECHARGE_MIN = 1; // en euros, converti dans la devise du pro
-const FONCTION_RECHARGE = 'bright-api'; // adresse réelle de la fonction « recharge » dans Supabase
+const FONCTION_RECHARGE = (window.CONFIG && CONFIG.fonctionRecharge) || 'swift-processor'; // adresse réelle de la fonction « recharge + retrait » dans Supabase
 const LIB_MOUV = { recharge: 'Recharge', commission: 'Commission', remboursement: 'Remboursement', premium: 'Premium', ajustement: 'Correction' };
 
 function badgePremium(notes) {
