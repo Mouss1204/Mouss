@@ -448,6 +448,7 @@ async function changerSession(session, forcer = false) {
 }
 
 async function deconnexion() {
+  if (!confirm('Te déconnecter ? Tu devras remettre ton e-mail et ton mot de passe.\n\n(Pour simplement fermer l\'appli, inutile de te déconnecter : tu resteras connecté.)')) return;
   await db.auth.signOut();
 }
 
@@ -467,6 +468,29 @@ function espaceProvisoire(titre) {
   accueil();
 }
 
+// ---------- Adresse en 3 champs : rue, code postal, ville ----------
+function champsAdresse(x, p, obligatoire) {
+  const req = obligatoire ? ' required' : '';
+  return `
+    <label>Numéro et rue</label>
+    <input id="${x}Rue" autocomplete="street-address" placeholder="Ex : 12 rue de la Paix" value="${esc(p.adresse)}"${req}>
+    <div style="display:flex;gap:10px">
+      <div style="flex:0 0 38%"><label>Code postal</label><input id="${x}Cp" autocomplete="postal-code" inputmode="numeric" placeholder="75002" value="${esc(p.code_postal)}"${req}></div>
+      <div style="flex:1"><label>Ville</label><input id="${x}Ville" autocomplete="address-level2" placeholder="Paris" value="${esc(p.ville)}"${req}></div>
+    </div>`;
+}
+function lireAdresse(x) {
+  return {
+    adresse: $(x + 'Rue').value.trim() || null,
+    code_postal: $(x + 'Cp').value.trim() || null,
+    ville: $(x + 'Ville').value.trim() || null
+  };
+}
+function texteAdresse(a, pays) {
+  const nomPays = (PAYS.find(x => x.code === pays) || {}).nom || '';
+  return [a.adresse, [a.code_postal, a.ville].filter(Boolean).join(' '), nomPays].filter(Boolean).join(', ');
+}
+
 // ---------- Profil (commun à tous) ----------
 function ecranProfil() {
   const p = etat.profil;
@@ -478,12 +502,14 @@ function ecranProfil() {
       <input id="pNom" value="${esc(p.nom)}" required>
       <label>Téléphone</label>
       <input id="pTel" type="tel" value="${esc(p.telephone)}">
+      <p class="doux" style="font-size:.78rem;margin-top:6px">📞 ${p.role === 'pro' ? 'Important : tes clientes pourront t\'appeler une fois leur rendez-vous confirmé.' : 'Ton coiffeur pourra t\'appeler au sujet de ton rendez-vous.'}</p>
       <label>Pays${p.devise ? ' · devise actuelle : ' + esc(p.devise) : ''}</label>
       <select id="pPays">${optionsPays(p.pays)}</select>
       <label>Langue</label>
       <select id="pLangue">${optionsLangues(p.langue)}</select>
-      <label>Adresse${p.role === 'client' ? ' (pour les rendez-vous)' : ''}</label>
-      <textarea id="pAdr" rows="2">${esc(p.adresse)}</textarea>
+      <div class="sous" style="margin-top:18px">${p.role === 'pro' ? 'Mon adresse professionnelle' : 'Mon adresse (pour les rendez-vous)'}</div>
+      ${champsAdresse('pa', p, false)}
+      ${p.role === 'pro' && !(p.adresse && p.code_postal && p.ville) ? `<p class="orange" style="font-size:.82rem;margin-top:6px">⚠ Important : renseigne ton adresse complète. Elle sert à calculer les distances et assure la traçabilité de tes prestations.</p>` : ''}
       <p class="doux" style="font-size:.78rem;margin-top:6px">🔒 ${p.role === 'pro'
         ? 'Ton adresse complète reste privée : les clientes voient seulement ta ville et la distance.'
         : 'Ton adresse complète reste privée : personne ne la voit, sauf le coiffeur de ton rendez-vous, une fois la réservation faite.'}</p>
@@ -502,11 +528,18 @@ async function enregistrerProfil(e) {
   const maj = {
     nom: $('pNom').value.trim(),
     telephone: $('pTel').value.trim() || null,
-    adresse: $('pAdr').value.trim() || null,
     pays: $('pPays').value,
-    langue: $('pLangue').value
+    langue: $('pLangue').value,
+    ...lireAdresse('pa')
   };
   if ($('pBio')) maj.bio = $('pBio').value.trim() || null;
+  // Position GPS pour la distance (l'adresse reste privée)
+  const p0 = etat.profil;
+  if (maj.ville && (maj.adresse !== p0.adresse || maj.code_postal !== p0.code_postal || maj.ville !== p0.ville || !p0.lat)) {
+    occupe(b, true, 'Recherche de ton adresse…');
+    const geo = await geocoderAdresse(texteAdresse(maj, maj.pays));
+    if (geo) Object.assign(maj, { lat: geo.lat, lon: geo.lon, region: geo.region });
+  }
 
   const { data, error } = await db.from('profiles')
     .update(maj).eq('id', etat.profil.id).select().single();
@@ -514,7 +547,7 @@ async function enregistrerProfil(e) {
   if (error) return message('msg', traduire(error));
   etat.profil = data;
   appliquerLangue(data.langue);
-  message('msg', 'Profil enregistré.', true);
+  message('msg', data.role === 'pro' && !(data.adresse && data.code_postal && data.ville) ? 'Profil enregistré. Pense à compléter ton adresse : c\'est important.' : 'Profil enregistré.', true);
 }
 
 // ---------- Passage client ↔ pro ----------
@@ -582,7 +615,12 @@ if (typeof supabase === 'undefined') {
     <div class="carte"><h3>Configuration manquante</h3>
     <p class="doux">Mets ta clé publique Supabase dans config.js.</p></div>`);
 } else {
-  db = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey);
+  // Session gardée sur l'appareil : on reste connecté même après avoir fermé l'appli
+  db = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+  // Demande au navigateur de ne pas effacer les données de l'appli (session comprise)
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   chargerReferentiels().finally(() => {
     db.auth.onAuthStateChange((evenement, session) => {
       if (evenement === 'PASSWORD_RECOVERY') enRecuperation = true;
