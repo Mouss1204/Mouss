@@ -61,6 +61,18 @@ async function admTableau() {
       <div class="stat"><b>${mois.count ?? 0}</b><span>Réservations ce mois</span></div>
       <div class="stat"><b>${att.count ?? 0}</b><span>En attente</span></div>
     </div>
+    <div class="carte choix" onclick="admReservations()" style="border-left-color:var(--or)">
+      <h3>📋 Toutes les réservations</h3>
+      <p class="doux">Chaque rendez-vous en détail : prix, options, paiement, arrivée, conversation</p>
+    </div>
+    <div class="carte choix" onclick="admJournal()">
+      <h3>🗂 Journal des consultations</h3>
+      <p class="doux">Trace de tes consultations de conversations et réservations</p>
+    </div>
+    <div class="carte choix" onclick="admModeration()" style="border-left-color:var(--rouge)">
+      <h3>🧹 Modération</h3>
+      <p class="doux">Photos à valider, messages bloqués, mots interdits, nouvelles inscriptions</p>
+    </div>
     <div class="carte choix" onclick="admSuivi()" style="border-left-color:var(--rouge)">
       <h3>🛡 Suivi des rendez-vous et fraudes</h3>
       <p class="doux">Arrivées des pros, annulations avec motif, fraudes suspectées, commissions gardées</p>
@@ -177,6 +189,7 @@ function admListeComptes() {
       <p class="doux" style="font-size:.75rem">Inscrit le ${new Date(c.created_at).toLocaleDateString('fr-FR')}${c.actif ? '' : ' · désactivé'}</p>
       ${c.role === 'admin' ? '' : `
         <div class="actions">
+          <button class="btn contour" onclick="admProfil('${c.id}')">👤 Voir le profil</button>
           <button class="btn contour" onclick="admEcrire('${c.id}')">✉ Écrire</button>
           <button class="btn contour" onclick="admRole('${c.id}', '${c.role === 'pro' ? 'client' : 'pro'}')">${c.role === 'pro' ? 'Passer client' : 'Passer pro'}</button>
           <button class="btn contour" style="${c.actif ? 'border-color:var(--rouge);color:var(--rouge)' : ''}" onclick="admActif('${c.id}', ${!c.actif})">${c.actif ? 'Désactiver' : 'Réactiver'}</button>
@@ -230,7 +243,7 @@ let _catAdmin = [];
 
 async function admCatalogue() {
   chargement();
-  const { data, error } = await db.from('prestations').select('*').order('ordre');
+  const { data, error } = await db.from('prestations').select('*').is('pro_id', null).order('ordre');
   if (error) return erreurEcran(error);
   _catAdmin = data;
   const categories = [...new Set(data.map(p => p.categorie))].sort();
@@ -428,7 +441,7 @@ async function admReglages() {
   const [dev, modeles, cat] = await Promise.all([
     db.from('devises').select('*').order('code'),
     db.from('formules').select('id, nom, description, remise_pct, formule_items(prestation_id, offerte)').is('pro_id', null).order('created_at'),
-    db.from('prestations').select('id, nom, univers, public, categorie').eq('actif', true).order('ordre')
+    db.from('prestations').select('id, nom, univers, public, categorie').eq('actif', true).is('pro_id', null).order('ordre')
   ]);
   if (dev.error) return erreurEcran(dev.error);
   const nomDe = id => { const p = (cat.data || []).find(x => x.id === id); return p ? p.nom : '—'; };
