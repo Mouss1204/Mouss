@@ -325,7 +325,8 @@ async function sInscrire(e) {
     password: $('mdp').value,
     options: {
       data: { nom: $('nom').value.trim(), telephone: $('tel').value.trim(), pays: $('pays').value, langue: $('langue').value, cgu_acceptees_le: new Date().toISOString(),
-        role_souhaite: (document.querySelector('input[name="roleInscr"]:checked') || {}).value === 'pro' ? 'pro' : null },
+        role_souhaite: (document.querySelector('input[name="roleInscr"]:checked') || {}).value === 'pro' ? 'pro' : null,
+        code_parrain: ($('codeParrain') && $('codeParrain').value.trim().toUpperCase()) || null },
       emailRedirectTo: location.origin + location.pathname
     }
   });
@@ -436,6 +437,7 @@ async function changerSession(session, forcer = false) {
     db.auth.updateUser({ data: { role_souhaite: null } });
   }
 
+  if (meta.code_parrain && typeof appliquerParrainage === 'function') appliquerParrainage(meta.code_parrain);
   if (typeof demarrerNotifs === 'function') demarrerNotifs();
 
   if (data.role === 'admin') {
@@ -517,6 +519,7 @@ function ecranProfil() {
       <button class="btn" id="btnGo">Enregistrer</button>
       <div class="msg" id="msg"></div>
     </form>
+    ${typeof blocParrainage === 'function' ? blocParrainage(p) : ''}
     ${blocRole(p)}
     <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
 }
