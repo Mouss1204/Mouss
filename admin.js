@@ -130,7 +130,7 @@ async function admLever(id) {
 async function admComptes() {
   chargement();
   const [{ data, error }, sanc] = await Promise.all([
-    db.from('profiles').select('id, nom, telephone, role, actif, pays, ville, created_at')
+    db.from('profiles').select('id, nom, telephone, role, actif, pays, ville, adresse, code_postal, created_at')
       .order('created_at', { ascending: false }).limit(500),
     db.from('sanctions_pro').select('*')
   ]);
@@ -160,6 +160,7 @@ function admListeComptes() {
         <h3>${esc(c.nom || 'Sans nom')}</h3><span class="badge">${esc(c.role)}</span>
       </div>
       <p class="doux" style="font-size:.85rem">${esc(c.telephone || '')}${c.ville ? ' · ' + esc(c.ville) : ''}${c.pays ? ' · ' + esc(c.pays) : ''}</p>
+      ${c.role === 'pro' && (c.adresse || c.code_postal) ? `<p class="doux" style="font-size:.8rem">📍 ${esc([c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</p>` : ''}
       ${c.role === 'pro' ? admTexteSanction(c.id) : ''}
       <p class="doux" style="font-size:.75rem">Inscrit le ${new Date(c.created_at).toLocaleDateString('fr-FR')}${c.actif ? '' : ' · désactivé'}</p>
       ${c.role === 'admin' ? '' : `
@@ -458,7 +459,7 @@ async function admReglages() {
       <h3>Nouveau modèle</h3>
       <label>Nom</label><input id="mNom" placeholder="Ex : Formule mariée">
       <label>Description</label><input id="mDesc" placeholder="Ex : Coiffure, maquillage, ongles">
-      <label>Réduction suggérée (0 à 30 %)</label><input type="number" id="mRemise" min="0" max="30" value="15">
+      <label>Réduction suggérée (0 à 50 %)</label><input type="number" id="mRemise" min="0" max="50" value="15">
       <label>Prestations incluses</label>
       ${blocsPresta}
       <button class="btn" id="btnMod" onclick="admCreerModele()">Créer le modèle</button>
@@ -479,7 +480,7 @@ async function admCreerModele() {
   const nom = $('mNom').value.trim();
   const remise = Number($('mRemise').value || 0);
   if (!nom) return message('msgMod', 'Donne un nom au modèle.');
-  if (remise < 0 || remise > 30) return message('msgMod', 'Réduction entre 0 et 30 %.');
+  if (remise < 0 || remise > 50) return message('msgMod', 'Réduction entre 0 et 50 %.');
   const items = [...document.querySelectorAll('[id^="mi-"]')].filter(c => c.checked).map(c => {
     const id = Number(c.id.slice(3));
     return { prestation_id: id, offerte: $('mo-' + id).checked };
