@@ -119,6 +119,7 @@ function allerNotif(n) {
   if (role === 'admin') {
     if (n.type === 'reclamation_admin' && typeof admReclamations === 'function') { activerMenu('tableau'); return admReclamations(); }
     if (n.type === 'verification_admin' && typeof admVerifications === 'function') { activerMenu('tableau'); return admVerifications(); }
+    if (['fraude', 'sanction'].includes(n.type) && typeof admSuivi === 'function') { activerMenu('tableau'); return admSuivi(); }
     activerMenu('tableau'); return admTableau();
   }
   if (role === 'pro') {
