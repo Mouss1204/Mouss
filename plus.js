@@ -1390,3 +1390,47 @@ async function lancerRecherche(q) {
     return base.apply(this, arguments.length > 1 ? [html, ...[].slice.call(arguments, 1)] : [html]);
   };
 })();
+
+// ---------- Phase test : bandeau « Version test » + réglage admin ----------
+async function afficherBandeauTest() {
+  try {
+    const { data } = await db.from('reglages_app').select('phase_test, phase_test_fin').eq('id', 1).maybeSingle();
+    const actif = data && data.phase_test && (!data.phase_test_fin || new Date(data.phase_test_fin + 'T23:59:59') >= new Date());
+    let b = document.getElementById('bandeauTest');
+    if (!actif) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'bandeauTest';
+      b.style.cssText = 'background:linear-gradient(90deg,#8a6d2f,#c9a24d,#8a6d2f);color:#111;text-align:center;font-size:.78rem;letter-spacing:.08em;padding:5px 10px;font-weight:600';
+      const ent = document.querySelector('header');
+      if (ent && ent.parentNode) ent.parentNode.insertBefore(b, ent.nextSibling); else document.body.prepend(b);
+    }
+    const fin = data.phase_test_fin ? ' jusqu\'au ' + new Date(data.phase_test_fin).toLocaleDateString('fr-FR') : '';
+    b.textContent = `✨ VERSION TEST · commission offerte aux pros${fin} · merci de vos retours !`;
+  } catch (_) { /* jamais bloquant */ }
+}
+setTimeout(afficherBandeauTest, 1500);
+
+async function admPhaseTest() {
+  chargement();
+  const { data } = await db.from('reglages_app').select('phase_test, phase_test_fin').eq('id', 1).maybeSingle();
+  const d = data || { phase_test: false, phase_test_fin: null };
+  afficher(`
+    <a class="lien" onclick="admTableau()">← Admin</a>
+    <h2>🧪 Phase test</h2>
+    <p class="doux">Pendant la phase test, la commission est <b>offerte (0 %)</b> à tous les pros et un bandeau « Version test » s'affiche en haut de l'appli.</p>
+    <div class="carte">
+      <label class="optFourn"><input type="checkbox" id="ptActif" ${d.phase_test ? 'checked' : ''}> Phase test active</label>
+      <label>Jusqu'au (vide = sans date de fin)</label>
+      <input type="date" id="ptFin" value="${d.phase_test_fin || ''}">
+      <button class="btn" onclick="admEnregistrerPhaseTest()">Enregistrer</button>
+      <div id="msgPt" class="msg"></div>
+    </div>
+    <p class="fourchette">À la fin de la phase test, la commission normale (8 % ou selon les paliers) s'applique automatiquement aux nouveaux rendez-vous confirmés.</p>`);
+}
+async function admEnregistrerPhaseTest() {
+  const { error } = await db.rpc('admin_phase_test', { p_actif: $('ptActif').checked, p_fin: $('ptFin').value || null });
+  if (error) return message('msgPt', traduire(error));
+  message('msgPt', 'Enregistré ✓', true);
+  afficherBandeauTest();
+}
