@@ -649,13 +649,16 @@ async function cliChargerOptions() {
       data.options.map(o => `<label class="optFourn"><input type="checkbox" data-id="${o.id}" data-prix="${o.prix}" onchange="cliMajOptions()"> ${esc(o.nom)} (+${fmtPrix(o.prix, dv)})</label>`).join('');
   }
   if ($('cPaiement')) {
-    const especes = data.especes !== false, carte = !!data.carte;
-    resa.modePaiement = especes ? 'especes' : 'carte';
-    $('cPaiement').innerHTML = especes && carte ? `
-      <label>Paiement</label>
-      <label class="optFourn"><input type="radio" name="modePaie" checked onchange="resa.modePaiement = 'especes'"> 💶 En espèces le jour du rendez-vous</label>
-      <label class="optFourn"><input type="radio" name="modePaie" onchange="resa.modePaiement = 'carte'"> 💳 Par carte bancaire (après confirmation du pro)</label>`
-      : `<label>Paiement</label><p class="doux" style="font-size:.88rem">${carte ? '💳 Ce pro accepte uniquement la carte bancaire (tu paies après sa confirmation).' : '💶 Ce pro accepte uniquement les espèces, le jour du rendez-vous.'}</p>`;
+    const modes = [
+      data.especes !== false && ['especes', '💶 En espèces le jour du rendez-vous'],
+      data.wero && ['wero', '📱 Wero / virement instantané (après confirmation du pro)'],
+      data.carte && ['carte', '💳 Par carte bancaire (après confirmation du pro)']
+    ].filter(Boolean);
+    if (!modes.length) modes.push(['especes', '💶 En espèces le jour du rendez-vous']);
+    resa.modePaiement = modes[0][0];
+    $('cPaiement').innerHTML = `<label>Paiement</label>` + (modes.length > 1
+      ? modes.map((m, i) => `<label class="optFourn"><input type="radio" name="modePaie" ${i ? '' : 'checked'} onchange="resa.modePaiement = '${m[0]}'"> ${m[1]}</label>`).join('')
+      : `<p class="doux" style="font-size:.88rem">Ce pro accepte uniquement : ${modes[0][1]}.</p>`);
   }
   if (data.regles && $('cRegles')) {
     resa.regles = data.regles;
@@ -767,7 +770,7 @@ async function cliConfirmer() {
     couleur: resa.couleur, fourniture_par_pro: resa.fourniture,
     options: resa.options && resa.options.length ? resa.options : null,
     regles_acceptees: !!resa.regles,
-    mode_paiement: resa.modePaiement === 'carte' ? 'carte' : 'especes'
+    mode_paiement: ['carte', 'wero'].includes(resa.modePaiement) ? resa.modePaiement : 'especes'
   });
   occupe(b, false, 'Confirmer la réservation');
   if (error) {
@@ -840,11 +843,14 @@ async function cliMesRdv() {
       <p class="doux" style="text-transform:capitalize">${fmtJour(r.debut)} à ${fmtHeure(r.debut)}</p>
       ${det ? `<p class="doux" style="font-size:.9rem">${det}</p>` : ''}
       ${(r.options || []).length ? `<p class="doux" style="font-size:.85rem">Options : ${r.options.map(o => esc(o.nom)).join(', ')}</p>` : ''}
-      <p class="doux">avec ${esc(r.pro && r.pro.nom)}${r.statut === 'confirmee' && r.pro && r.pro.telephone ? ' · ' + esc(r.pro.telephone) : ''}</p>
-      ${actif(r) && r.statut === 'confirmee' && r.pro && r.pro.telephone
-        ? `<a class="btn contour" style="display:inline-block;text-decoration:none;margin:8px 0 4px" href="tel:${esc(String(r.pro.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler ${esc(r.pro.nom || 'mon coiffeur')}</a>` : ''}
+      <p class="doux">avec ${esc(r.pro && r.pro.nom)}</p>
+      ${actif(r) && r.statut === 'confirmee' && typeof appelerRdv === 'function'
+        ? `<button class="btn contour" style="display:inline-block;width:auto;margin:8px 0 4px;padding:0 16px" onclick="appelerRdv('${r.id}')">📞 Appeler ${esc(r.pro && r.pro.nom || 'mon coiffeur')}</button>` : ''}
       <p class="statut-${r.statut}" style="font-size:.85rem;margin-top:4px">${r.absence_client ? 'Absence signalée par le coiffeur' : libelle[r.statut]}</p>
       ${r.mode_paiement === 'carte' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'doux'}" style="font-size:.85rem">💳 ${r.paiement_statut === 'paye' ? 'Payé par carte' : r.paiement_statut === 'rembourse' ? 'Remboursé' : r.statut === 'confirmee' ? 'À payer par carte' : 'Paiement par carte après confirmation du pro'}</p>` : ''}
+      ${r.mode_paiement === 'wero' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'doux'}" style="font-size:.85rem">📱 ${r.paiement_statut === 'paye' ? 'Payé par Wero ✓' : r.paiement_statut === 'declare' ? 'Paiement Wero envoyé, en attente de confirmation' : r.statut === 'confirmee' ? 'À payer par Wero' : 'Paiement Wero après confirmation du pro'}</p>` : ''}
+      ${r.mode_paiement === 'wero' && r.paiement_statut === 'a_payer' && ['confirmee', 'terminee'].includes(r.statut) && typeof payerWero === 'function'
+        ? `<button class="btn" style="margin:8px 0" onclick="payerWero('${r.id}')">📱 Payer ${fmtPrix(r.prix, r.devise)} avec Wero</button>` : ''}
       ${r.mode_paiement === 'carte' && r.paiement_statut === 'a_payer' && r.statut === 'confirmee' && typeof payerRdv === 'function'
         ? `<button class="btn" style="margin:8px 0" onclick="payerRdv('${r.id}')">💳 Payer ${fmtPrix(r.prix, r.devise)}</button>` : ''}
       ${typeof boutonAgenda === 'function' ? boutonAgenda(r, 'Mouss · ' + titre.replace(/<[^>]+>/g, '')) : ''}
