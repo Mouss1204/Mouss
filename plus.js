@@ -215,6 +215,11 @@ async function ficheProPublique(lien, connecte) {
     return vitrine();
   }
   const dv = f.devise || 'EUR';
+  db.rpc('lieux_pros', { p_ids: [f.id] }).then(({ data: l }) => {
+    const z = $('fichePaie'); const x = l && l[0]; if (!z || !x) return;
+    const t = x.lieux === 'salon' ? '💈 En salon' + (x.salon_ville ? ' à ' + x.salon_ville : '') : x.lieux === 'les_deux' ? '🏠 À domicile · 💈 En salon' + (x.salon_ville ? ' à ' + x.salon_ville : '') : '🏠 À domicile';
+    z.insertAdjacentHTML('beforebegin', `<p class="doux" style="font-size:.85rem">${esc(t)}</p>`);
+  });
   db.rpc('modes_paiement', { p_pro: f.id }).then(({ data: m }) => {
     const z = $('fichePaie'); if (!z || !m) return;
     z.textContent = [m.especes && '💶 Espèces', m.wero && '📱 Wero', m.carte && '💳 Carte bancaire'].filter(Boolean).join(' · ') + ' accepté' + ([m.especes, m.wero, m.carte].filter(Boolean).length > 1 ? 's' : '');
@@ -519,7 +524,7 @@ function enCours(r) {
   return r.statut === 'confirmee' && t >= new Date(r.debut).getTime() - 3 * 3600000 && t <= new Date(r.fin).getTime() + 2 * 3600000;
 }
 function boutonArrivee(r) {
-  if (!enCours(r) || r.arrivee_le) return '';
+  if (r.lieu === 'salon' || !enCours(r) || r.arrivee_le) return '';
   return `<button class="btn" onclick="proArrivee('${r.id}')">📍 Je suis arrivé</button>`;
 }
 function maPosition() {
@@ -605,8 +610,8 @@ async function suivrePosition() {
   _suiviEnvoi = true;
   try {
     const maintenant = Date.now();
-    const { data } = await db.from('reservations').select('id, debut, fin, statut')
-      .eq('pro_id', etat.profil.id).eq('statut', 'confirmee')
+    const { data } = await db.from('reservations').select('id, debut, fin, statut, lieu')
+      .eq('pro_id', etat.profil.id).eq('statut', 'confirmee').neq('lieu', 'salon')
       .lte('debut', new Date(maintenant + 3 * 3600000).toISOString())
       .gte('fin', new Date(maintenant - 2 * 3600000).toISOString());
     const actifs = (data || []).filter(enCours);
@@ -1267,7 +1272,7 @@ function verifierPaiementsEnAttente(rdvs) {
 
 // ---------- « Je suis en route » ----------
 function boutonEnRoute(r) {
-  if (r.statut !== 'confirmee' || r.en_route_le || r.arrivee_le) return '';
+  if (r.lieu === 'salon' || r.statut !== 'confirmee' || r.en_route_le || r.arrivee_le) return '';
   const t = new Date(r.debut).getTime() - Date.now();
   if (t > 3 * 3600000 || t < -3600000) return '';
   return `<button class="btn contour" onclick="proEnRoute('${r.id}')">🚗 Je suis en route</button>`;
