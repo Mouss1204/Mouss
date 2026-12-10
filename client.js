@@ -225,6 +225,7 @@ async function cliReserver() {
   const titreR = $('vue') && $('vue').querySelector('h2');
   if (typeof barreRecherche === 'function' && titreR) titreR.insertAdjacentHTML('afterend', barreRecherche());
   if (typeof carteNotifications === 'function' && $('vue')) $('vue').insertAdjacentHTML('afterbegin', carteNotifications());
+  if (typeof carteInstallerConnecte === 'function' && $('vue')) $('vue').insertAdjacentHTML('afterbegin', carteInstallerConnecte());
 }
 
 // 1 bis. Coiffure : choix de la texture
