@@ -190,7 +190,7 @@ function admListeComptes() {
       <p class="doux" style="font-size:.85rem">${esc(c.telephone || '')}${c.ville ? ' · ' + esc(c.ville) : ''}${c.pays ? ' · ' + esc(c.pays) : ''}</p>
       ${c.role === 'pro' && (c.adresse || c.code_postal) ? `<p class="doux" style="font-size:.8rem">📍 ${esc([c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</p>` : ''}
       ${c.role === 'pro' ? admTexteSanction(c.id) : ''}
-      <p class="doux" style="font-size:.75rem">Inscrit le ${new Date(c.created_at).toLocaleDateString('fr-FR')}${c.actif ? '' : ' · désactivé'}</p>
+      <p class="doux" style="font-size:.75rem">Inscrit le ${dateFr(c.created_at)}${c.actif ? '' : ' · désactivé'}</p>
       ${c.role === 'admin' ? '' : `
         <div class="actions">
           <button class="btn contour" onclick="admProfil('${c.id}')">👤 Voir le profil</button>
@@ -568,7 +568,7 @@ async function admReclamations(onglet) {
       return `
       <div class="carte">
         <div style="display:flex;justify-content:space-between;gap:10px"><h3>${ADM_MOTIFS[r.motif] || esc(r.motif)}</h3>
-          <span class="doux" style="font-size:.75rem">${new Date(r.created_at).toLocaleDateString('fr-FR')}</span></div>
+          <span class="doux" style="font-size:.75rem">${dateFr(r.created_at)}</span></div>
         <p class="doux" style="font-size:.85rem">${esc(r.auteur && r.auteur.nom)} → <b>${esc(r.pro && r.pro.nom)}</b></p>
         <p class="doux" style="font-size:.8rem">${quoi || ''}${res.debut ? ' · ' + fmtJour(res.debut) + ' à ' + fmtHeure(res.debut) : ''}</p>
         ${r.details ? `<p style="margin-top:6px">« ${esc(r.details)} »</p>` : ''}
@@ -586,7 +586,7 @@ async function admReclamations(onglet) {
     ${(avis.data || []).map(a => `
       <div class="carte" style="${a.masque ? 'opacity:.5' : ''}">
         <p style="color:var(--or)">${'★'.repeat(a.note)}${'☆'.repeat(5 - a.note)}
-          <span class="doux" style="font-size:.75rem"> · ${new Date(a.created_at).toLocaleDateString('fr-FR')}</span></p>
+          <span class="doux" style="font-size:.75rem"> · ${dateFr(a.created_at)}</span></p>
         <p class="doux" style="font-size:.85rem">${esc(a.client && a.client.nom)} → ${esc(a.pro && a.pro.nom)}</p>
         ${a.commentaire ? `<p>« ${esc(a.commentaire)} »</p>` : ''}
         <button class="lien" style="${a.masque ? '' : 'color:var(--rouge)'}" onclick="admMasquer(${a.id}, ${!a.masque}, '${onglet}')">${a.masque ? 'Réafficher' : 'Masquer (faux avis)'}</button>
