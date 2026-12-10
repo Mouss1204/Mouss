@@ -174,7 +174,7 @@ async function ficheProPublique(lien, connecte) {
   const dv = f.devise || 'EUR';
   db.rpc('modes_paiement', { p_pro: f.id }).then(({ data: m }) => {
     const z = $('fichePaie'); if (!z || !m) return;
-    z.textContent = m.carte && m.especes ? '💶 Espèces · 💳 Carte bancaire acceptées' : m.carte ? '💳 Carte bancaire uniquement' : '💶 Espèces uniquement';
+    z.textContent = [m.especes && '💶 Espèces', m.wero && '📱 Wero', m.carte && '💳 Carte bancaire'].filter(Boolean).join(' · ') + ' accepté' + ([m.especes, m.wero, m.carte].filter(Boolean).length > 1 ? 's' : '');
   });
   const prixDe = p => p.prix != null ? Number(p.prix) : convertir(p.prix_base, dv);
   const client = connecte && etat.profil && etat.profil.role === 'client';
@@ -631,6 +631,7 @@ async function admRembourser(id) {
 
 // ---------- Admin : profil complet d'un compte ----------
 async function admProfil(id) {
+  setTimeout(async () => { const { data: t } = await db.rpc('admin_telephone', { p_id: id }); const z = $('telAdm'); if (z && t) z.innerHTML = `<a class="lien" style="margin:0" href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}">${esc(t)}</a>`; }, 400);
   chargement();
   const [p, gal, av, rdvC, rdvP, sanc, bloq, pm] = await Promise.all([
     db.from('profiles').select('*').eq('id', id).maybeSingle(),
@@ -662,7 +663,7 @@ async function admProfil(id) {
       <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="admModererAvatar('${c.id}', false).then(() => admProfil('${c.id}'))">✕ Refuser</button></div></div>` : ''}
     <div class="carte">
       ${ligne('Inscrit le', new Date(c.created_at).toLocaleDateString('fr-FR'))}
-      ${ligne('Téléphone', esc(c.telephone || ''))}
+      ${ligne('Téléphone', `<span id="telAdm">${esc(c.telephone || '')}</span>`)}
       ${ligne('Adresse', esc([c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')))}
       ${ligne('Pays', esc(c.pays || ''))}
       ${ligne('Univers', esc((c.univers || []).join(', ')))}
@@ -1047,33 +1048,109 @@ function blocPaiementCarte() {
     const z = $('blocCarte');
     if (!z) return;
     const { data: c } = await db.from('comptes_stripe').select('paiements_ok, virements_ok, complet').eq('pro_id', etat.profil.id).maybeSingle();
-    const { data: pr } = await db.from('profiles').select('paiements').eq('id', etat.profil.id).maybeSingle();
-    const choix = (pr && pr.paiements) || 'les_deux';
+    const { data: pr } = await db.from('profiles').select('paiements, wero').eq('id', etat.profil.id).maybeSingle();
+    const choix = String((pr && pr.paiements) || 'especes').replace('les_deux', 'especes,carte').split(',');
     const actif = !!(c && c.paiements_ok);
-    const radio = (v, txt, off) => `<label class="optFourn" style="${off ? 'opacity:.45' : ''}"><input type="radio" name="choixPaie" ${choix === v ? 'checked' : ''} ${off ? 'disabled' : ''} onchange="choisirPaiements('${v}')"> ${txt}</label>`;
-    const choixHtml = `
-      <div class="sous" style="margin-top:14px">Comment tes clientes te paient</div>
-      ${radio('especes', '💶 Espèces uniquement')}
-      ${radio('les_deux', '💶 + 💳 Espèces et carte', !actif)}
-      ${radio('carte', '💳 Carte uniquement', !actif)}
-      ${actif ? '' : '<p class="fourchette">Active d\'abord le paiement par carte pour accepter la carte.</p>'}
+    const coche = (v, txt, off) => `<label class="optFourn" style="${off ? 'opacity:.45' : ''}"><input type="checkbox" class="choixPaie" value="${v}" ${choix.includes(v) && !off ? 'checked' : ''} ${off ? 'disabled' : ''} onchange="choisirPaiements()"> ${txt}</label>`;
+    z.innerHTML = `
+      <h3>Comment tes clientes te paient</h3>
+      <p class="doux" style="font-size:.85rem">Coche tout ce que tu acceptes. Ton choix s'affiche sur ta fiche et à la réservation.</p>
+      ${coche('especes', '💶 Espèces, le jour du rendez-vous')}
+      ${coche('wero', '📱 Wero / virement instantané, <b>sans formulaire</b>')}
+      <div id="zoneWero" style="margin:4px 0 10px 28px;${choix.includes('wero') ? '' : 'display:none'}">
+        <label style="font-size:.8rem">Ton numéro de téléphone (ou e-mail) Wero</label>
+        <div style="display:flex;gap:8px">
+          <input id="numWero" inputmode="tel" maxlength="60" placeholder="06 12 34 56 78" value="${esc((pr && pr.wero) || '')}">
+          <button class="btn" style="margin:0;width:auto;padding:0 16px" onclick="enregistrerWero()">OK</button>
+        </div>
+        <p class="fourchette">L'argent arrive en quelques secondes sur ton compte, sans frais. Ton numéro n'est montré qu'à tes clientes confirmées, 3 h avant le rendez-vous. Active Wero dans l'appli de ta banque si ce n'est pas déjà fait.</p>
+      </div>
+      ${coche('carte', '💳 Carte bancaire' + (actif ? ' <span class="vert" style="font-size:.8rem">✓ activée</span>' : choix.includes('carte') ? ' <span class="orange" style="font-size:.8rem">⏳ vérification Stripe à terminer</span>' : ' <span class="doux" style="font-size:.8rem">(vérification Stripe de 2 min, une seule fois)</span>'))}
       <div id="msgPaie" class="msg"></div>
-      <p class="doux" style="font-size:.8rem">Ton choix est affiché sur ta fiche et au moment de la réservation.</p>`;
-    z.innerHTML = (actif ? `
-      <h3>💳 Paiement par carte activé</h3>
-      <p class="doux" style="font-size:.85rem">Tes clientes peuvent payer par carte. L'argent est versé automatiquement sur ton compte bancaire.</p>
-      <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mon argent reçu par carte</button>`
+      ${actif ? `
+        <p class="doux" style="font-size:.85rem;margin-top:10px">💳 Paiement par carte activé : l'argent est versé automatiquement sur ton compte.</p>
+        <button class="btn contour" onclick="ouvrirTableauStripe()">Voir mon argent reçu par carte</button>`
       : `
-      <h3>💳 Accepte la carte bancaire</h3>
-      <p class="doux" style="font-size:.85rem">Tes clientes pourront payer par carte en plus des espèces. Activation gratuite en 3 minutes, <b>sans créer de compte Stripe</b> : un seul formulaire sécurisé (identité + IBAN), obligatoire par la loi pour recevoir des paiements. Mouss ne voit jamais tes coordonnées bancaires. Seuls les frais de Stripe sont déduits de chaque paiement carte (environ 1,5 % + 0,25 € en Europe).</p>
-      <button class="btn" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'ouverture de mon compte' : 'Activer le paiement par carte'}</button>`) + choixHtml;
+        <p class="doux" style="font-size:.8rem;margin-top:10px">Pour la carte : comme sur Airbnb, la loi demande ton identité et ton IBAN une seule fois (2 minutes). Mouss ne voit jamais tes coordonnées bancaires. Frais Stripe d'environ 1,5 % + 0,25 € par paiement carte.</p>
+        <button class="btn contour" onclick="ouvrirCompteStripe()">${c ? 'Terminer l\'activation de la carte' : 'Activer la carte bancaire'}</button>`}`;
   }, 0);
   return `<div class="carte" id="blocCarte"><p class="doux">Chargement…</p></div>`;
 }
-async function choisirPaiements(v) {
-  const { error } = await db.from('profiles').update({ paiements: v }).eq('id', etat.profil.id);
+async function choisirPaiements() {
+  const v = [...document.querySelectorAll('.choixPaie')].filter(x => x.checked).map(x => x.value);
+  const zw = $('zoneWero'); if (zw) zw.style.display = v.includes('wero') ? '' : 'none';
+  if (!v.length) { message('msgPaie', 'Coche au moins un moyen de paiement.'); return; }
+  if (v.includes('wero') && !String(($('numWero') || {}).value || '').trim()) message('msgPaie', 'Indique ton numéro Wero puis appuie sur OK.');
+  const { error } = await db.from('profiles').update({ paiements: v.join(',') }).eq('id', etat.profil.id);
   if (error) return alert(traduire(error));
-  message('msgPaie', v === 'especes' ? 'Espèces uniquement ✓' : v === 'carte' ? 'Carte uniquement ✓' : 'Espèces et carte ✓', true);
+  if (!v.includes('wero') || String(($('numWero') || {}).value || '').trim()) message('msgPaie', 'Enregistré ✓', true);
+  // Carte cochée mais pas encore vérifiée : on ouvre tout de suite le formulaire Stripe
+  if (v.includes('carte')) {
+    const { data: c } = await db.from('comptes_stripe').select('paiements_ok').eq('pro_id', etat.profil.id).maybeSingle();
+    if (!(c && c.paiements_ok) && confirm("Pour être payé par carte, Stripe doit vérifier ton identité et ton IBAN une seule fois (2 minutes).\n\nTes autres moyens de paiement restent actifs pendant ce temps.\n\nOuvrir le formulaire maintenant ?")) ouvrirCompteStripe();
+  }
+}
+async function enregistrerWero() {
+  const n = String($('numWero').value || '').trim();
+  if (n && !/^[+\d\s.()-]{8,20}$/.test(n) && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(n)) return message('msgPaie', 'Numéro de téléphone ou e-mail invalide.');
+  const { error } = await db.from('profiles').update({ wero: n || null }).eq('id', etat.profil.id);
+  if (error) return alert(traduire(error));
+  message('msgPaie', n ? 'Numéro Wero enregistré ✓' : 'Numéro Wero retiré.', true);
+}
+function ouvrirModale(html) {
+  fermerModale();
+  const f = document.createElement('div');
+  f.id = 'modaleMouss';
+  f.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
+  f.innerHTML = `<div class="carte" style="width:100%;max-width:520px;margin:0;max-height:90vh;overflow:auto;border-radius:18px 18px 0 0">
+    <button class="btn contour" style="float:right;width:auto;margin:0;padding:4px 12px" onclick="fermerModale()">✕</button>${html}</div>`;
+  f.addEventListener('click', e => { if (e.target === f) fermerModale(); });
+  document.body.appendChild(f);
+}
+function fermerModale() { const f = document.getElementById('modaleMouss'); if (f) f.remove(); }
+// Paiement Wero : la cliente voit le numéro du pro, paie depuis sa banque, puis dit « J'ai payé »
+async function payerWero(id) {
+  const { data: w, error } = await db.rpc('wero_du_rdv', { p_resa: id });
+  if (error || !w) return alert(error ? traduire(error) : 'Paiement Wero indisponible pour ce rendez-vous.');
+  if (!w.numero) {
+    const h = w.disponible_le ? new Date(w.disponible_le) : null;
+    return alert(h && h > new Date() ? `📱 Le numéro Wero de ton coiffeur s'affichera 3 h avant le rendez-vous (${h.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} le ${h.toLocaleDateString('fr-FR')}).` : 'Numéro Wero indisponible : écris à ton coiffeur par message.');
+  }
+  ouvrirModale(`
+    <h2>📱 Payer avec Wero</h2>
+    <p class="doux">Montant : <b style="color:var(--or)">${fmtPrix(w.prix, w.devise)}</b> à ${esc(w.nom || 'ton coiffeur')}</p>
+    <ol class="doux" style="font-size:.9rem;line-height:1.8;margin:10px 0 10px 18px">
+      <li>Ouvre l'appli de <b>ta banque</b> → <b>Wero</b> (ou virement instantané)</li>
+      <li>Envoie le montant à ce numéro :</li>
+    </ol>
+    <div style="display:flex;gap:8px;align-items:center"><input id="numWeroCli" readonly value="${esc(w.numero)}" style="font-size:1.1rem">
+      <button class="btn" style="margin:0;width:auto;padding:0 14px" onclick="navigator.clipboard && navigator.clipboard.writeText($('numWeroCli').value); this.textContent='Copié ✓'">Copier</button></div>
+    <button class="btn" style="margin-top:14px" onclick="declarerWero('${id}')">✓ J'ai payé</button>
+    <p class="fourchette">L'argent va directement de ta banque à celle de ton coiffeur, sans frais. Il confirmera la réception.</p>`);
+}
+async function declarerWero(id) {
+  const { error } = await db.rpc('declarer_paiement_wero', { p_resa: id });
+  if (error) return alert(traduire(error));
+  fermerModale();
+  alert('Merci ! Ton coiffeur est prévenu.');
+  if (typeof cliMesRdv === 'function') cliMesRdv();
+}
+// Appel : le numéro n'est donné que 3 h avant le rendez-vous ; avant, on passe par les messages
+async function appelerRdv(id) {
+  const { data: t, error } = await db.rpc('telephone_rdv', { p_resa: id });
+  if (error) return alert(traduire(error));
+  if (t && t.numero) { location.href = 'tel:' + String(t.numero).replace(/[^\d+]/g, ''); return; }
+  const h = t && t.disponible_le ? new Date(t.disponible_le) : null;
+  const quand = h ? h.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + h.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const futur = h && h > new Date();
+  alert(futur ? `📞 Le numéro s'affichera 3 h avant le rendez-vous (${quand}).\n\nEn attendant, écris par message 💬` : `📞 L'appel n'est plus disponible pour ce rendez-vous.\nÉcris par message 💬`);
+  if (typeof ouvrirConversation === 'function') ouvrirConversation(id);
+}
+async function confirmerWero(id) {
+  if (!confirm('Tu as bien reçu le paiement Wero sur ton compte ?')) return;
+  const { error } = await db.rpc('confirmer_paiement_wero', { p_resa: id });
+  if (error) return alert(traduire(error));
+  if (typeof proPlanning === 'function') proPlanning();
 }
 async function ouvrirCompteStripe() {
   try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'onboarding' }); location.href = url; }
@@ -1208,7 +1285,7 @@ async function admReservations(filtre) {
       <div class="carte choix" onclick="admReservation('${r.id}')" style="${r.fraude_suspectee ? 'border-left-color:var(--rouge)' : ''}">
         <div style="display:flex;justify-content:space-between;gap:8px"><h3>${esc(r.prestation && r.prestation.nom || 'Formule')}</h3><span class="prix">${fmtPrix(r.prix, r.devise)}</span></div>
         <p class="doux" style="font-size:.85rem;text-transform:capitalize">${fmtJour(r.debut)} à ${fmtHeure(r.debut)}</p>
-        <p class="doux" style="font-size:.85rem">${esc(r.client && r.client.nom || '—')} → ${esc(r.pro && r.pro.nom || '—')} · ${ADM_STATUTS[r.statut] || r.statut}${r.mode_paiement === 'carte' ? ' · 💳 ' + (r.paiement_statut === 'paye' ? 'payé' : r.paiement_statut === 'rembourse' ? 'remboursé' : 'à payer') : ' · espèces'}</p>
+        <p class="doux" style="font-size:.85rem">${esc(r.client && r.client.nom || '—')} → ${esc(r.pro && r.pro.nom || '—')} · ${ADM_STATUTS[r.statut] || r.statut}${r.mode_paiement === 'carte' ? ' · 💳 ' + (r.paiement_statut === 'paye' ? 'payé' : r.paiement_statut === 'rembourse' ? 'remboursé' : 'à payer') : r.mode_paiement === 'wero' ? ' · 📱 Wero ' + (r.paiement_statut === 'paye' ? 'reçu' : r.paiement_statut === 'declare' ? 'envoyé' : 'à payer') : ' · espèces'}</p>
       </div>`).join('') || '<p class="doux">Aucune réservation.</p>'}`);
 }
 async function admReservation(id) {
@@ -1238,7 +1315,7 @@ async function admReservation(id) {
       ${(x.options || []).map(o => l('Option : ' + esc(o.nom), fmtPrix(o.prix, dv))).join('')}
       <div style="color:var(--or);font-weight:600"><span>Total</span><span>${fmtPrix(x.prix, dv)}</span></div>
       ${l('Commission Mouss', x.commission_montant != null ? fmtPrix(x.commission_montant, dv) + (x.commission_retenue ? ' (gardée)' : x.commission_payee ? '' : ' (rendue)') : null)}
-      ${l('Paiement', x.mode_paiement === 'carte' ? '💳 Carte · ' + (x.paiement_statut === 'paye' ? 'payé' : x.paiement_statut === 'rembourse' ? 'remboursé' : 'à payer') : 'Espèces')}
+      ${l('Paiement', x.mode_paiement === 'carte' ? '💳 Carte · ' + (x.paiement_statut === 'paye' ? 'payé' : x.paiement_statut === 'rembourse' ? 'remboursé' : 'à payer') : x.mode_paiement === 'wero' ? '📱 Wero · ' + (x.paiement_statut === 'paye' ? 'reçu par le pro' : x.paiement_statut === 'declare' ? 'envoyé par la cliente' : 'à payer') : 'Espèces')}
       ${l('En route', x.en_route_le ? fmtHeure(x.en_route_le) : null)}
       ${l('Arrivée', x.arrivee_le ? fmtHeure(x.arrivee_le) + (x.arrivee_distance_m != null ? ' (à ' + x.arrivee_distance_m + ' m)' : '') : null)}
       ${l('Annulé par', x.annule_par ? x.annule_par + (x.motif_annulation ? ' · ' + esc(x.motif_annulation) : '') : null)}
