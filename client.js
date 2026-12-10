@@ -745,17 +745,23 @@ async function cliChargerCreneaux() {
   if (!d) { zone.innerHTML = ''; return; }
   zone.innerHTML = '<p class="doux">Recherche des créneaux…</p>';
   const dow = new Date(d + 'T12:00').getDay();
-  const [dispo, abs, occ] = await Promise.all([
+  const [dispo, abs, occ, inf] = await Promise.all([
     db.from('disponibilites').select('heure_debut, heure_fin').eq('pro_id', resa.pro.id).eq('jour_semaine', dow),
     db.from('absences').select('id').eq('pro_id', resa.pro.id).lte('date_debut', d).gte('date_fin', d),
-    db.rpc('creneaux_occupes', { p_pro: resa.pro.id, p_jour: d })
+    db.rpc('creneaux_occupes', { p_pro: resa.pro.id, p_jour: d }),
+    db.rpc('infos_creneaux', { p_pro: resa.pro.id, p_jour: d })
   ]);
   const err = dispo.error || abs.error || occ.error;
   if (err) { zone.innerHTML = `<p class="msg err">${esc(traduire(err))}</p>`; return; }
   if (abs.data.length) { zone.innerHTML = '<p class="doux">Le coiffeur est absent ce jour-là. Choisis une autre date.</p>'; return; }
+  // Planning du pro : pause entre deux rendez-vous, maximum par jour, créneaux bloqués
+  const info = !inf.error && inf.data ? inf.data : null;
+  if (info && info.max_jour && info.nb >= info.max_jour) { zone.innerHTML = '<p class="doux">Ce coiffeur est complet ce jour-là. Choisis une autre date.</p>'; return; }
+  const pause = (info ? Number(info.pause || 0) : 0) * 60000;
   const dureeMin = dureeResa();
   const limite = Date.now() + 2 * 3600000;
-  const pris = (occ.data || []).map(o => [new Date(o.debut).getTime(), new Date(o.fin).getTime()]);
+  const pris = (occ.data || []).map(o => [new Date(o.debut).getTime() - pause, new Date(o.fin).getTime() + pause])
+    .concat(info ? (info.occupes || []).map(o => [new Date(o.debut).getTime() - (o.bloque ? 0 : pause), new Date(o.fin).getTime() + (o.bloque ? 0 : pause)]) : []);
   const liste = [];
   for (const plage of dispo.data) {
     const [h1, m1] = plage.heure_debut.split(':').map(Number);
