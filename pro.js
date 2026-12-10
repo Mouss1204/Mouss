@@ -23,11 +23,18 @@ details.sousbloc summary{font-size:1rem;color:var(--creme);padding:12px 14px}
 .petit input{width:18px;height:18px;accent-color:var(--or)}
 </style>`);
 
-const NOMS_UNIVERS = { afro: 'Afro', white: 'White', mixte: 'Mixte' };
+const NOMS_UNIVERS = { afro: 'Afro', white: 'White', mixte: 'Mixte', ongles: 'Ongles', cils: 'Cils et sourcils', maquillage: 'Maquillage', barbier: 'Barbier', soins: 'Soins et bien-être', epilation: 'Épilation', henne: 'Henné et beauté orientale' };
 const TEXTES_UNIVERS = {
-  afro: 'Cheveux crépus, frisés et texturés',
-  white: 'Cheveux lisses et ondulés',
-  mixte: 'Bouclés, ongles, cils, sourcils, visage, maquillage, épilation, modelage, mariage'
+  afro: 'Coiffure · cheveux crépus, frisés et texturés',
+  white: 'Coiffure · cheveux lisses et ondulés',
+  mixte: 'Coiffure · cheveux bouclés, ondulés et métissés',
+  ongles: 'Gel, capsules, nail art, manucure, pédicure',
+  cils: 'Extensions de cils, rehaussement, sourcils',
+  maquillage: 'Jour, soirée, shooting, forfaits mariée',
+  barbier: 'Coupe homme, dégradé, barbe, rasage',
+  soins: 'Massages, soins du visage et du corps',
+  epilation: 'Cire et fil, visage et corps',
+  henne: 'Henné mains et pieds, mariées, beauté orientale'
 };
 const NOMS_PUBLICS = { femme: 'Femme', homme: 'Homme', enfant: 'Enfant' };
 const NOMS_FOURNITURE = { meches: 'les mèches', teinture: 'la teinture' };
@@ -276,7 +283,7 @@ async function proPrestations() {
     <h2>Mes prestations</h2>
     <p class="doux" style="font-size:.85rem">Tes prix sont en ${esc(DEVISES[maDevise()] ? DEVISES[maDevise()].nom : maDevise())}. Pour les prestations selon la longueur, indique ton prix <b>mi-longue</b>, et si tu veux tes propres prix pour chaque longueur (sinon ils sont calculés automatiquement).</p>
     <div class="sous">Étape 1 · Mes univers</div>
-    <p class="doux" style="margin-bottom:12px">Choisis un, deux ou trois univers, selon ce que tu maîtrises.</p>
+    <p class="doux" style="margin-bottom:12px">Coche tous les univers que tu maîtrises : coiffure, ongles, cils, maquillage… Plus tu en proposes, plus tu reçois de clientes.</p>
     ${Object.keys(NOMS_UNIVERS).map(u => `
       <label class="ligne choixUnivers">
         <input type="checkbox" id="pu-${u}" ${mesUnivers.includes(u) ? 'checked' : ''} onchange="proMajUnivers()">
