@@ -110,10 +110,10 @@ async function proPlanning() {
     const p = r.prestation || {};
     const dv = r.devise || maDevise();
     const titre = r.formule ? `✦ Formule ${esc(r.formule.nom)}` : esc(p.nom);
-    // Téléphone de la cliente visible seulement une fois le rendez-vous confirmé
-    const tel = r.statut === 'confirmee' && r.client && r.client.telephone ? ` · ${esc(r.client.telephone)}` : '';
-    const appel = r.statut === 'confirmee' && r.client && r.client.telephone
-      ? `<a class="btn contour" style="text-decoration:none;text-align:center" href="tel:${esc(String(r.client.telephone).replace(/[^\d+]/g, ''))}">📞 Appeler</a>` : '';
+    // Numéro de la cliente : visible seulement 3 h avant le rendez-vous (sinon, messages)
+    const tel = '';
+    const appel = r.statut === 'confirmee' && typeof appelerRdv === 'function'
+      ? `<button class="btn contour" onclick="appelerRdv('${r.id}')">📞 Appeler</button>` : '';
     const details = [
       r.longueur && r.longueur !== 'mi_longue' ? nomsLongueur[r.longueur] : (p.selon_longueur ? 'Mi-longue' : ''),
       r.couleur ? 'Couleur : ' + esc(r.couleur) : '',
@@ -137,7 +137,10 @@ async function proPlanning() {
           <div style="color:var(--or);font-weight:600"><span>Total payé par la cliente</span><span>${fmtPrix(r.prix, dv)}</span></div>
         </div>
         <p class="doux">${esc(r.client && r.client.nom)}${tel}</p>
-        ${r.mode_paiement === 'carte' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'orange'}" style="font-size:.85rem">💳 ${r.paiement_statut === 'paye' ? 'Payé par carte' : r.paiement_statut === 'rembourse' ? 'Remboursé à la cliente' : 'Paiement par carte (la cliente paie après ta confirmation)'}</p>` : `<p class="doux" style="font-size:.8rem">💶 Paiement en espèces</p>`}
+        ${r.mode_paiement === 'carte' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'orange'}" style="font-size:.85rem">💳 ${r.paiement_statut === 'paye' ? 'Payé par carte' : r.paiement_statut === 'rembourse' ? 'Remboursé à la cliente' : 'Paiement par carte (la cliente paie après ta confirmation)'}</p>`
+          : r.mode_paiement === 'wero' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'orange'}" style="font-size:.85rem">📱 ${r.paiement_statut === 'paye' ? 'Payé par Wero ✓' : r.paiement_statut === 'declare' ? 'La cliente dit avoir payé par Wero : vérifie ton compte' : 'Paiement Wero (la cliente paie après ta confirmation)'}</p>
+            ${r.paiement_statut !== 'paye' && ['confirmee', 'terminee'].includes(r.statut) && typeof confirmerWero === 'function' ? `<button class="btn contour" style="margin:6px 0" onclick="confirmerWero('${r.id}')">✓ Paiement Wero reçu</button>` : ''}`
+          : `<p class="doux" style="font-size:.8rem">💶 Paiement en espèces</p>`}
         ${r.en_route_le && !r.arrivee_le ? `<p class="doux" style="font-size:.85rem">🚗 En route depuis ${fmtHeure(r.en_route_le)}</p>` : ''}
         ${r.arrivee_le ? `<p class="vert" style="font-size:.85rem">📍 Arrivée signalée à ${fmtHeure(r.arrivee_le)}${r.arrivee_distance_m != null ? ' (à ' + r.arrivee_distance_m + ' m)' : ''}</p>` : ''}
         <p class="doux">${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>
