@@ -64,10 +64,15 @@ function plateforme() {
   if (/cros/i.test(ua)) return { os: 'chromeos', nav, nom: 'Chromebook' };
   return { os: 'linux', nav, nom: 'ordinateur' };
 }
+function navigateurIntegre() {
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Line\/|GSA\//i.test(ua);
+}
 function aideInstallation() {
   const p = plateforme();
+  if (p.os === 'ios' && navigateurIntegre()) return `Tu es dans le navigateur d'une autre appli. Touche <b>⋯</b> (ou ↗) puis <b>« Ouvrir dans Safari »</b>, et installe Mouss depuis Safari.`;
   if (p.os === 'ios') return p.nav === 'safari'
-    ? `Sur ${p.nom} : touche <b>Partager</b> (le carré avec la flèche ↑), puis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.`
+    ? `Sur ${p.nom} : touche <b>Partager</b> (le carré avec la flèche ↑, en bas de l'écran, ou dans le menu <b>⋯</b>), puis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.`
     : `Sur ${p.nom} : touche <b>Partager</b> (↑) en haut ou en bas, puis <b>« Sur l'écran d'accueil »</b>. Si tu ne le vois pas, ouvre Mouss dans <b>Safari</b>.`;
   if (p.os === 'android') return p.nav === 'samsung'
     ? `Sur Samsung Internet : touche le menu <b>≡</b>, puis <b>« Ajouter la page à »</b> → <b>« Écran d'accueil »</b>.`
@@ -81,15 +86,25 @@ function aideInstallation() {
 function carteInstaller() {
   if (estInstallee()) return '';
   const p = plateforme();
-  const icone = { ios: '', android: '🤖', windows: '🪟', mac: '', chromeos: '💻', linux: '💻' }[p.os] || '📲';
+  const icone = { ios: '📱', android: '🤖', windows: '🪟', mac: '💻', chromeos: '💻', linux: '💻' }[p.os] || '';
   const direct = p.os !== 'ios' && !(p.os === 'mac' && p.nav === 'safari') && p.nav !== 'firefox';
   return `
     <div class="carte installer" id="carteInstall">
       <h3>📲 Installe l'appli Mouss ${icone}</h3>
       <p class="doux">Sur iPhone, iPad, Android, Windows, Mac ou Chromebook : une icône sur ton écran, en plein écran, sans passer par un store.</p>
-      ${direct ? `<button class="btn" onclick="installerAppli()">Installer maintenant</button>` : ''}
+      ${direct ? `<button class="btn" onclick="installerAppli()">Installer maintenant</button>` : p.os === 'ios' ? `<button class="btn" onclick="guideInstallIOS(true)">Installer maintenant</button>` : ''}
       <p class="fourchette" id="aideInstall" style="margin-top:6px">${direct ? '' : aideInstallation()}</p>
     </div>`;
+}
+// Pour les personnes déjà connectées : même carte, avec « Plus tard » (redemandé après 7 jours)
+function carteInstallerConnecte() {
+  if (estInstallee()) return '';
+  try { if (Date.now() - Number(localStorage.getItem('mouss-install-plus-tard') || 0) < 7 * 86400000) return ''; } catch (e) {}
+  return carteInstaller().replace(/<\/div>\s*$/, `<button class="lien" style="margin:6px 0 0" onclick="installerPlusTard()">Plus tard</button></div>`);
+}
+function installerPlusTard() {
+  try { localStorage.setItem('mouss-install-plus-tard', String(Date.now())); } catch (e) {}
+  const c = $('carteInstall'); if (c) c.remove();
 }
 function installerAppli() {
   const b = $('btnInstaller');
@@ -1535,3 +1550,27 @@ async function revoquerAppareil(id, userAdmin) {
   alert('✓ Cet appareil sera déconnecté dès sa prochaine utilisation (au plus tard dans 10 minutes). Pense aussi à changer le mot de passe.');
   if (userAdmin) admProfil(userAdmin); else afficherMesAppareils();
 }
+
+
+// ---------- iPhone / iPad : Apple n'autorise pas de bouton « Installer », on guide pas à pas ----------
+function guideInstallIOS(force) {
+  const p = plateforme();
+  if (p.os !== 'ios' || estInstallee()) return;
+  try { if (!force && localStorage.getItem('mouss-guide-ios')) return; localStorage.setItem('mouss-guide-ios', '1'); } catch (e) {}
+  if (typeof ouvrirModale !== 'function') return;
+  const integre = navigateurIntegre();
+  ouvrirModale(`
+    <h2>📲 Installe Mouss sur ton ${p.nom}</h2>
+    <p class="doux" style="margin-bottom:12px">Sur iPhone, Apple ne permet pas de bouton « Installer » : ça se fait en <b>3 gestes</b>, une seule fois.</p>
+    ${integre ? `<div class="carte" style="border-left-color:var(--orange)"><b>D'abord :</b> touche <b>⋯</b> ou <b>↗</b> en haut ou en bas, puis <b>« Ouvrir dans Safari »</b>.</div>` : ''}
+    <ol style="margin:0 0 12px 20px;line-height:2">
+      <li>Touche <b>Partager</b> <span style="display:inline-block;border:1px solid var(--or);padding:0 6px">⬆︎</span> en bas de Safari <span class="doux">(ou dans le menu <b>⋯</b>)</span></li>
+      <li>Fais défiler et touche <b>« Sur l'écran d'accueil »</b> <span style="display:inline-block;border:1px solid var(--or);padding:0 6px">＋</span></li>
+      <li>Touche <b>Ajouter</b> en haut à droite</li>
+    </ol>
+    <p class="doux" style="font-size:.85rem">L'icône Mouss apparaît sur ton écran : l'appli s'ouvre en plein écran et tu peux recevoir les notifications.</p>
+    <button class="btn" onclick="fermerModale()">J'ai compris</button>
+    <p class="centre doux" style="font-size:1.6rem;margin-top:6px">⬇︎</p>`);
+}
+// Proposé automatiquement 2 secondes après l'arrivée sur la page (une seule fois par appareil)
+setTimeout(() => guideInstallIOS(false), 2000);
