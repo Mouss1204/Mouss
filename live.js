@@ -255,6 +255,7 @@ function ecranConnexion(onglet = 'connexion') {
       <button class="${onglet === 'inscription' ? 'actif' : ''}" onclick="ecranConnexion('inscription')">Créer un compte</button>
     </div>
     ${onglet === 'connexion' ? formConnexion() : formInscription()}
+    ${typeof afficherMesAppareils === 'function' ? (setTimeout(afficherMesAppareils, 0), '') : ''}
     <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
 }
 
@@ -413,6 +414,7 @@ async function changerSession(session, forcer = false) {
   }
 
   etat.profil = data;
+  if (typeof verifierAppareil === 'function') verifierAppareil();
   appliquerLangue(data.langue);
   $('btnSortie').style.display = 'block';
   history.replaceState(null, '', location.pathname);
@@ -447,6 +449,24 @@ async function changerSession(session, forcer = false) {
     return typeof espacePro === 'function' ? espacePro() : espaceProvisoire('Espace pro');
   }
   return typeof espaceClient === 'function' ? espaceClient() : espaceProvisoire('Espace client');
+}
+
+function nettoyerAdresse() {
+  try {
+    const u = new URL(location.href);
+    const secrets = ['code', 'token', 'token_hash', 'type', 'access_token', 'refresh_token', 'error', 'error_code', 'error_description'];
+    let change = false;
+    secrets.forEach(k => { if (u.searchParams.has(k)) { u.searchParams.delete(k); change = true; } });
+    if (/access_token|refresh_token|error_description|type=/.test(u.hash)) { u.hash = ''; change = true; }
+    if (change) history.replaceState(null, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
+  } catch (e) {}
+}
+// Déconnexion de TOUS les appareils (téléphone perdu, lien partagé par erreur…)
+async function deconnexionPartout() {
+  if (!confirm('Te déconnecter de TOUS tes appareils (téléphones, tablettes, ordinateurs) ?\n\nToute personne connectée à ton compte sera déconnectée. Tu devras remettre ton e-mail et ton mot de passe.')) return;
+  try { await db.rpc('oublier_mes_appareils'); } catch (e) {}
+  const { error } = await db.auth.signOut({ scope: 'global' });
+  if (error) { alert(traduire(error)); await db.auth.signOut(); }
 }
 
 async function deconnexion() {
@@ -524,6 +544,13 @@ function ecranProfil() {
     </form>
     ${typeof blocParrainage === 'function' ? blocParrainage(p) : ''}
     ${blocRole(p)}
+    <div class="carte" style="margin-top:18px">
+      <h3>🔒 Sécurité du compte</h3>
+      <p class="doux" style="font-size:.85rem">Ton compte est lié à <b>ton e-mail et ton mot de passe</b>. Une autre personne ne peut pas y entrer avec ton lien Mouss. Si tu penses que quelqu'un est connecté à ta place (téléphone prêté, perdu…), déconnecte tous tes appareils puis change ton mot de passe.</p>
+      <div id="mesAppareils"></div>
+      <button class="btn contour" type="button" onclick="deconnexionPartout()">Me déconnecter de tous mes appareils</button>
+      <button class="btn contour" type="button" onclick="ecranOubli()">Changer mon mot de passe</button>
+    </div>
     <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
 }
 
@@ -626,6 +653,10 @@ if (typeof supabase === 'undefined') {
   db = supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
   });
+  // SÉCURITÉ : les liens de connexion (e-mail de confirmation, mot de passe oublié) mettent des jetons
+  // secrets dans l'adresse. Dès qu'ils sont lus, on les efface de l'adresse : ainsi, un lien copié
+  // ou partagé ne contient JAMAIS la connexion de quelqu'un.
+  Promise.resolve().then(() => db.auth.getSession()).catch(() => null).finally(nettoyerAdresse);
   // Demande au navigateur de ne pas effacer les données de l'appli (session comprise)
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   chargerReferentiels().finally(() => {
