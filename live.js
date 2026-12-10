@@ -504,7 +504,7 @@ function ecranProfil() {
       <input id="pNom" value="${esc(p.nom)}" required>
       <label>Téléphone</label>
       <input id="pTel" type="tel" value="${esc(p.telephone)}">
-      <p class="doux" style="font-size:.78rem;margin-top:6px">📞 ${p.role === 'pro' ? 'Important : tes clientes pourront t\'appeler une fois leur rendez-vous confirmé.' : 'Ton coiffeur pourra t\'appeler au sujet de ton rendez-vous.'}</p>
+      <p class="doux" style="font-size:.78rem;margin-top:6px">📞 ${p.role === 'pro' ? 'Important : tes clientes pourront t\'appeler à partir de 3 h avant le rendez-vous. Ton numéro reste caché (masqué ci-dessus) ; tape un nouveau numéro pour le changer.' : 'Ton coiffeur pourra t\'appeler à partir de 3 h avant ton rendez-vous. Ton numéro reste caché (masqué ci-dessus) ; tape un nouveau numéro pour le changer.'}</p>
       <label>Pays${p.devise ? ' · devise actuelle : ' + esc(p.devise) : ''}</label>
       <select id="pPays">${optionsPays(p.pays)}</select>
       <label>Langue</label>
