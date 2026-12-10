@@ -50,24 +50,49 @@ async function partager(titre, texte, url) {
 function estInstallee() {
   return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
+function plateforme() {
+  const ua = navigator.userAgent || '';
+  const ipad = /ipad/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  if (/iphone|ipod/i.test(ua) || ipad) return { os: 'ios', nav: /crios|fxios|edgios/i.test(ua) ? 'autre' : 'safari', nom: ipad ? 'iPad' : 'iPhone' };
+  if (/android/i.test(ua)) return { os: 'android', nav: /samsungbrowser/i.test(ua) ? 'samsung' : /firefox/i.test(ua) ? 'firefox' : 'chrome', nom: 'Android' };
+  const nav = /edg\//i.test(ua) ? 'edge' : /firefox/i.test(ua) ? 'firefox' : /chrome|chromium|crios/i.test(ua) ? 'chrome' : /safari/i.test(ua) ? 'safari' : 'autre';
+  if (/windows/i.test(ua)) return { os: 'windows', nav, nom: 'Windows' };
+  if (/macintosh|mac os/i.test(ua)) return { os: 'mac', nav, nom: 'Mac' };
+  if (/cros/i.test(ua)) return { os: 'chromeos', nav, nom: 'Chromebook' };
+  return { os: 'linux', nav, nom: 'ordinateur' };
+}
+function aideInstallation() {
+  const p = plateforme();
+  if (p.os === 'ios') return p.nav === 'safari'
+    ? `Sur ${p.nom} : touche <b>Partager</b> (le carré avec la flèche ↑), puis <b>« Sur l'écran d'accueil »</b>, puis <b>Ajouter</b>.`
+    : `Sur ${p.nom} : touche <b>Partager</b> (↑) en haut ou en bas, puis <b>« Sur l'écran d'accueil »</b>. Si tu ne le vois pas, ouvre Mouss dans <b>Safari</b>.`;
+  if (p.os === 'android') return p.nav === 'samsung'
+    ? `Sur Samsung Internet : touche le menu <b>≡</b>, puis <b>« Ajouter la page à »</b> → <b>« Écran d'accueil »</b>.`
+    : p.nav === 'firefox' ? `Sur Firefox : touche le menu <b>⋮</b>, puis <b>« Installer »</b>.`
+    : `Touche le menu <b>⋮</b> de ton navigateur, puis <b>« Installer l'application »</b> ou <b>« Ajouter à l'écran d'accueil »</b>.`;
+  if (p.nav === 'safari' && p.os === 'mac') return `Sur Mac avec Safari : menu <b>Fichier</b> → <b>« Ajouter au Dock »</b>. Mouss s'ouvre ensuite comme une vraie appli.`;
+  if (p.nav === 'firefox') return `Firefox sur ordinateur n'installe pas les applis : ouvre Mouss dans <b>Chrome</b>, <b>Edge</b> ou <b>Safari</b> (Mac), puis installe-la.`;
+  if (p.nav === 'edge') return `Sur ${p.nom} avec Edge : clique sur l'icône <b>⊕ Installer</b> dans la barre d'adresse (ou menu <b>…</b> → <b>Applications</b> → <b>Installer ce site en tant qu'application</b>). Mouss apparaît dans le menu Démarrer${p.os === 'windows' ? ' et la barre des tâches' : ''}.`;
+  return `Sur ${p.nom} avec Chrome : clique sur l'icône <b>⊕ Installer</b> à droite de la barre d'adresse (ou menu <b>⋮</b> → <b>Caster, enregistrer et partager</b> → <b>Installer la page en tant qu'application</b>).`;
+}
 function carteInstaller() {
   if (estInstallee()) return '';
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const p = plateforme();
+  const icone = { ios: '', android: '🤖', windows: '🪟', mac: '', chromeos: '💻', linux: '💻' }[p.os] || '📲';
+  const direct = p.os !== 'ios' && !(p.os === 'mac' && p.nav === 'safari') && p.nav !== 'firefox';
   return `
     <div class="carte installer" id="carteInstall">
-      <h3>📲 Installe l'appli Mouss</h3>
-      ${ios
-        ? `<p class="doux">Sur iPhone : touche <b>Partager</b> (le carré avec la flèche ↑), puis <b>« Sur l'écran d'accueil »</b>.</p>`
-        : `<p class="doux">Une icône sur ton écran d'accueil, en plein écran, sans passer par un store.</p>
-           <button class="btn" onclick="installerAppli()">Installer maintenant</button>
-           <p class="fourchette" id="aideInstall" style="margin-top:6px"></p>`}
+      <h3>📲 Installe l'appli Mouss ${icone}</h3>
+      <p class="doux">Sur iPhone, iPad, Android, Windows, Mac ou Chromebook : une icône sur ton écran, en plein écran, sans passer par un store.</p>
+      ${direct ? `<button class="btn" onclick="installerAppli()">Installer maintenant</button>` : ''}
+      <p class="fourchette" id="aideInstall" style="margin-top:6px">${direct ? '' : aideInstallation()}</p>
     </div>`;
 }
 function installerAppli() {
   const b = $('btnInstaller');
   if (typeof _invite !== 'undefined' && _invite && b) return b.click();
   const aide = $('aideInstall');
-  if (aide) aide.textContent = "Ouvre le menu ⋮ de ton navigateur, puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».";
+    if (aide) aide.innerHTML = aideInstallation();
 }
 addEventListener('appinstalled', () => { const c = $('carteInstall'); if (c) c.remove(); });
 
@@ -801,12 +826,12 @@ async function pmVerifier() {
 
 // ---------- Ma carte : prestations créées par le pro ----------
 const PUBLICS_NOMS = { femme: 'Femme', homme: 'Homme', enfant: 'Enfant' };
-const UNIVERS_NOMS = { afro: 'Afro', white: 'White', mixte: 'Mixte' };
+const UNIVERS_NOMS = { afro: 'Afro', white: 'White', mixte: 'Mixte', ongles: 'Ongles', cils: 'Cils et sourcils', maquillage: 'Maquillage', barbier: 'Barbier', soins: 'Soins et bien-être', epilation: 'Épilation', henne: 'Henné et beauté orientale' };
 function blocCreations() {
   setTimeout(chargerCreations, 0);
   return `
     <div class="sous">Mes créations</div>
-    <p class="doux" style="font-size:.85rem">Une coiffure qui n'est pas dans la liste ? Coiffure sud-africaine, création unique… Ajoute-la avec ton prix, ta durée, une description et une photo de tes réalisations.</p>
+    <p class="doux" style="font-size:.85rem">Une prestation qui n'est pas dans la liste ? Coiffure sud-africaine, nail art signature, création unique… Ajoute-la avec ton prix, ta durée, une description et une photo de tes réalisations.</p>
     <div id="mesCreations"><p class="doux">Chargement…</p></div>
     <button class="btn contour" onclick="proCreation()">＋ Créer une prestation</button>`;
 }
