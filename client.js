@@ -420,7 +420,9 @@ function cliCouleur() {
   afficher(`
     ${back}
     <h2>${esc(p.nom)}</h2>
-    <p class="doux" style="margin-bottom:18px">Quelle couleur souhaites-tu ?</p>
+    <p class="doux" style="margin-bottom:12px">Une couleur ? <b>C'est facultatif</b> : tu peux garder tes cheveux naturels.</p>
+    <button class="btn" style="margin-bottom:16px" onclick="cliChoisirCouleur(-1)">✨ Sans couleur, cheveux naturels</button>
+    <p class="sous">Ou choisis une couleur</p>
     <div class="palette">
       ${COULEURS.map(([nom, fond], i) => `
         <button class="teinte" onclick="cliChoisirCouleur(${i})">
@@ -430,7 +432,7 @@ function cliCouleur() {
 }
 
 function cliChoisirCouleur(i) {
-  resa.couleur = COULEURS[i][0];
+  resa.couleur = i >= 0 ? COULEURS[i][0] : null;  // -1 = sans couleur (cheveux naturels)
   if (resa.formule) return cliFormuleSuite();
   cliChoisirPro();
 }
