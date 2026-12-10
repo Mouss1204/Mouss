@@ -116,6 +116,7 @@ function allerNotif(n) {
   const role = etat.profil.role;
   const conv = ['message', 'proposition'].includes(n.type);
   if (conv && n.reservation_id && typeof ouvrirConversation === 'function') return ouvrirConversation(n.reservation_id);
+  if (n.type === 'securite' && typeof ecranProfil === 'function') { activerMenu('profil'); return ecranProfil(); }
   if (role === 'admin') {
     if (n.type === 'inscription' && n.cible_id && typeof admProfil === 'function') { activerMenu('tableau'); return admProfil(n.cible_id); }
     if (n.type === 'photo' && typeof admPhotos === 'function') { activerMenu('tableau'); return admPhotos(); }
