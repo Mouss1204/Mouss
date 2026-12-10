@@ -79,7 +79,7 @@ async function proPlanning() {
   const moi = etat.profil.id;
   const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif, monPf] = await Promise.all([
     db.from('reservations')
-      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, options, prix_options, mode_paiement, paiement_statut, en_route_le, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
+      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, options, prix_options, mode_paiement, paiement_statut, en_route_le, lieu, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
       .eq('pro_id', moi).in('statut', ['en_attente', 'confirmee']).order('debut').limit(100),
     db.from('pro_prestations').select('prestation_id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('disponibilites').select('id', { count: 'exact', head: true }).eq('pro_id', moi),
@@ -281,12 +281,12 @@ function carteRdvPro(r) {
           : `<p class="doux" style="font-size:.8rem">💶 Paiement en espèces</p>`}
         ${r.en_route_le && !r.arrivee_le ? `<p class="doux" style="font-size:.85rem">🚗 En route depuis ${fmtHeure(r.en_route_le)}</p>` : ''}
         ${r.arrivee_le ? `<p class="vert" style="font-size:.85rem">📍 Arrivée signalée à ${fmtHeure(r.arrivee_le)}${r.arrivee_distance_m != null ? ' (à ' + r.arrivee_distance_m + ' m)' : ''}</p>` : ''}
-        <p class="doux">${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>
+        ${r.lieu === 'salon' ? `<p class="doux">💈 <b>Au salon</b> : la cliente vient chez toi</p>` : `<p class="doux">🏠 ${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>`}
         ${r.note ? `<p class="doux" style="font-style:italic">« ${esc(r.note)} »</p>` : ''}
         <div class="actions">
           ${r.statut === 'en_attente' ? `<button class="btn" onclick="proStatut('${r.id}','confirmee')">Confirmer</button>` : ''}
           ${typeof boutonArrivee === 'function' ? boutonArrivee(r) : ''}
-          ${r.statut === 'confirmee' && passe ? `<button class="btn" onclick="${typeof proTerminer === 'function' ? `proTerminer('${r.id}', ${!!r.arrivee_le})` : `proStatut('${r.id}','terminee')`}">Terminé</button>` : ''}
+          ${r.statut === 'confirmee' && passe ? `<button class="btn" onclick="${typeof proTerminer === 'function' ? `proTerminer('${r.id}', ${!!r.arrivee_le || r.lieu === 'salon'})` : `proStatut('${r.id}','terminee')`}">Terminé</button>` : ''}
           ${r.statut === 'confirmee' && passe && typeof proAbsence === 'function' ? `<button class="btn contour" onclick="proAbsence('${r.id}')">Cliente absente</button>` : ''}
           ${typeof boutonEnRoute === 'function' ? boutonEnRoute(r) : ''}
           ${appel}
@@ -476,7 +476,17 @@ async function proPrestations() {
   }
   html += `
     ${typeof blocCreations === 'function' ? blocCreations() : ''}
-    <div class="sous">Étape 3 · Mon adresse de départ et mes déplacements</div>
+    <div class="sous">Étape 3 · Où je reçois mes clientes</div>
+    ${[['domicile', '🏠 Je me déplace à domicile'], ['salon', '💈 Je reçois dans mon salon'], ['les_deux', '🏠 + 💈 Les deux']].map(([v, t]) => `
+      <label class="optFourn"><input type="radio" name="lieuxPro" value="${v}" ${(pr.lieux || 'domicile') === v ? 'checked' : ''} onchange="proMajLieux()"> ${t}</label>`).join('')}
+    <div id="zoneSalon" style="${(pr.lieux || 'domicile') === 'domicile' ? 'display:none' : ''}">
+      <label>Nom du salon (facultatif)</label>
+      <input id="pSalonNom" maxlength="60" placeholder="Ex : Studio Awa" value="${esc(pr.salon_nom || '')}">
+      ${champsAdresse('ps', { adresse: pr.salon_adresse, code_postal: pr.salon_cp, ville: pr.salon_ville }, false)}
+      <p class="fourchette">L'adresse exacte du salon n'est montrée qu'à la cliente d'un rendez-vous confirmé. Avant, elle voit seulement la ville.</p>
+    </div>
+    <div id="zoneDomicile" style="${(pr.lieux || 'domicile') === 'salon' ? 'display:none' : ''}">
+    <div class="sous">Étape 4 · Mon adresse de départ et mes déplacements</div>
     <p class="doux" style="margin-bottom:10px">Ton adresse sert à calculer la distance. Elle n'est jamais montrée aux clients, qui voient seulement le prix total.</p>
     ${champsAdresse('pd', pr, false)}
     ${pr.lat && pr.ville ? `<p class="fourchette" style="margin-top:6px">Position enregistrée : ${esc(pr.ville)}${pr.region ? ' · ' + esc(pr.region) : ''}</p>` : ''}
@@ -491,6 +501,7 @@ async function proPrestations() {
     <div class="ligne">
       <span class="nom">Autre région<br><span class="fourchette">max ${fmtPrix(convertir(50))}</span></span>
       <input type="number" id="pDepAutre" min="0" max="${convertir(50)}" step="1" value="${Number(pr.frais_autre_ville || 0)}">
+    </div>
     </div>
     <button class="btn" id="btnGo" onclick="enregistrerPrestationsPro()">Enregistrer</button>
     <div class="msg" id="msg"></div>`;
@@ -551,11 +562,20 @@ function proMajUnivers() {
   $('aucunUnivers').style.display = sel.length ? 'none' : '';
 }
 
+function proMajLieux() {
+  const v = (document.querySelector('input[name="lieuxPro"]:checked') || {}).value || 'domicile';
+  if ($('zoneSalon')) $('zoneSalon').style.display = v === 'domicile' ? 'none' : '';
+  if ($('zoneDomicile')) $('zoneDomicile').style.display = v === 'salon' ? 'none' : '';
+}
 async function enregistrerPrestationsPro() {
   const moi = etat.profil.id;
   const sel = universCoches();
   if (!sel.length) return message('msg', 'Choisis au moins un univers.');
-  const adr = lireAdresse('pd');
+  const lieux = (document.querySelector('input[name="lieuxPro"]:checked') || {}).value || 'domicile';
+  const adrS = lireAdresse('ps');
+  if (lieux !== 'domicile' && !(adrS.adresse && adrS.ville)) return message('msg', 'Indique l\'adresse de ton salon (rue et ville).');
+  // Salon uniquement : ta position = celle du salon
+  const adr = lieux === 'salon' ? adrS : lireAdresse('pd');
   if (!adr.ville) return message('msg', 'Indique au moins ta ville de départ (et de préférence ta rue et ton code postal).');
   const adrDep = texteAdresse(adr, etat.profil.pays);
   const dep = Number($('pDep').value || 0);
@@ -611,10 +631,19 @@ async function enregistrerPrestationsPro() {
     occupe(b, false, 'Enregistrer');
     return message('msg', 'Adresse introuvable : vérifie la rue, le code postal et la ville.');
   }
+  let geoS = lieux === 'salon' ? geo : null;
+  if (lieux === 'les_deux') {
+    geoS = await geocoderAdresse(texteAdresse(adrS, etat.profil.pays));
+    if (!geoS) { occupe(b, false, 'Enregistrer'); return message('msg', 'Adresse du salon introuvable : vérifie la rue, le code postal et la ville.'); }
+  }
   occupe(b, true, 'Enregistrement…');
   const prof = await db.from('profiles').update({
     univers: sel, adresse: adr.adresse, code_postal: adr.code_postal, ville: adr.ville, region: geo.region, lat: geo.lat, lon: geo.lon,
-    frais_deplacement: dep, frais_region: depRegion, frais_autre_ville: depAutre
+    frais_deplacement: dep, frais_region: depRegion, frais_autre_ville: depAutre,
+    lieux, salon_nom: $('pSalonNom').value.trim() || null,
+    salon_adresse: lieux === 'domicile' ? null : adrS.adresse, salon_cp: lieux === 'domicile' ? null : adrS.code_postal,
+    salon_ville: lieux === 'domicile' ? null : adrS.ville,
+    salon_lat: geoS ? geoS.lat : null, salon_lon: geoS ? geoS.lon : null
   }).eq('id', moi).select().single();
   let err = prof.error;
   if (!err) etat.profil = prof.data;
