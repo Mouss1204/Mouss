@@ -36,9 +36,16 @@ function etoiles(note) {
 }
 
 const UNIVERS = {
-  afro: { nom: 'Afro', texte: 'Cheveux crépus, frisés et texturés' },
-  white: { nom: 'White', texte: 'Cheveux lisses et ondulés' },
-  mixte: { nom: 'Mixte', texte: 'Bouclés, ongles, cils, sourcils, visage, maquillage, épilation, modelage, mariage' }
+  afro: { nom: 'Afro', texte: 'Cheveux crépus, frisés et texturés', coiffure: true },
+  white: { nom: 'White', texte: 'Cheveux lisses et ondulés', coiffure: true },
+  mixte: { nom: 'Mixte', texte: 'Cheveux bouclés, ondulés et métissés', coiffure: true },
+  ongles: { nom: '💅 Ongles', texte: 'Gel, capsules, nail art, manucure, pédicure' },
+  cils: { nom: '👁 Cils et sourcils', texte: 'Extensions, rehaussement, restructuration, teinture' },
+  maquillage: { nom: '💄 Maquillage', texte: 'Jour, soirée, shooting photo, forfaits mariée' },
+  barbier: { nom: '✂️ Barbier', texte: 'Coupe homme, dégradé, barbe, rasage' },
+  soins: { nom: '💆 Soins et bien-être', texte: 'Massages, soins du visage, gommage' },
+  epilation: { nom: '🌸 Épilation', texte: 'Cire et fil, visage et corps' },
+  henne: { nom: '🖐 Henné et beauté orientale', texte: 'Mains, pieds, mariées, fêtes' }
 };
 const PUBLICS = { femme: 'Femme', homme: 'Homme', enfant: 'Enfant' };
 const LONGUEURS = [
@@ -197,8 +204,12 @@ async function cliReserver() {
   }
   afficher(`
     <h2>Bonjour ${esc(prenom())}</h2>
-    <p class="doux" style="margin-bottom:18px">Choisis ton univers :</p>
-    ${Object.entries(UNIVERS).map(([k, u]) => `
+    <p class="doux" style="margin-bottom:18px">Que souhaites-tu ?</p>
+    <div class="carte choix univers" onclick="cliCoiffure()">
+      <h3>💇 Coiffure</h3>
+      <p class="doux">Afro, White, Mixte · femme, homme et enfant</p>
+    </div>
+    ${Object.entries(UNIVERS).filter(([k, u]) => !u.coiffure && _catalogue.some(p => p.univers === k)).map(([k, u]) => `
       <div class="carte choix univers" onclick="cliPublic('${k}')">
         <h3>${u.nom}</h3>
         <p class="doux">${u.texte}</p>
@@ -216,13 +227,29 @@ async function cliReserver() {
   if (typeof carteNotifications === 'function' && $('vue')) $('vue').insertAdjacentHTML('afterbegin', carteNotifications());
 }
 
+// 1 bis. Coiffure : choix de la texture
+function cliCoiffure() {
+  afficher(`
+    ${retour('Accueil', 'cliReserver()')}
+    <h2>💇 Coiffure</h2>
+    <p class="doux" style="margin-bottom:18px">Choisis ton type de cheveux :</p>
+    ${Object.entries(UNIVERS).filter(([k, u]) => u.coiffure).map(([k, u]) => `
+      <div class="carte choix univers" onclick="cliPublic('${k}')">
+        <h3>${u.nom}</h3>
+        <p class="doux">${u.texte}</p>
+      </div>`).join('')}`);
+}
+function publicsDispo(univers) {
+  return Object.keys(PUBLICS).filter(pub => _catalogue.some(p => p.univers === univers && p.public === pub));
+}
+
 // 2. Femme, homme ou enfant
 function cliPublic(univers) {
   resa.univers = univers;
-  const dispo = Object.keys(PUBLICS).filter(pub =>
-    _catalogue.some(p => p.univers === univers && p.public === pub));
+  const dispo = publicsDispo(univers);
+  if (dispo.length === 1) return cliPrestations(dispo[0]);  // un seul public (ex. barbier) : on passe directement
   afficher(`
-    ${retour('Univers', 'cliReserver()')}
+    ${retour(UNIVERS[univers].coiffure ? 'Coiffure' : 'Accueil', UNIVERS[univers].coiffure ? 'cliCoiffure()' : 'cliReserver()')}
     <h2>${UNIVERS[univers].nom}</h2>
     <p class="doux" style="margin-bottom:18px">Pour qui ?</p>
     ${dispo.map(pub => `
@@ -234,7 +261,8 @@ function cliPrestations(pub) {
   resa.public = pub;
   const liste = _catalogue.filter(p => p.univers === resa.univers && p.public === pub && !p.pro_id);
   let html = `
-    ${retour('Pour qui ?', `cliPublic('${resa.univers}')`)}
+    ${publicsDispo(resa.univers).length > 1 ? retour('Pour qui ?', `cliPublic('${resa.univers}')`)
+      : retour(UNIVERS[resa.univers].coiffure ? 'Coiffure' : 'Accueil', UNIVERS[resa.univers].coiffure ? 'cliCoiffure()' : 'cliReserver()')}
     <h2>${UNIVERS[resa.univers].nom} · ${PUBLICS[pub]}</h2>`;
   let cat = '';
   for (const p of liste) {
