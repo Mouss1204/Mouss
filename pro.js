@@ -94,6 +94,7 @@ async function proPlanning() {
     + (typeof blocPortefeuille === 'function' ? blocPortefeuille(monPf) : '')
     + blocQualite(sanction.data, mesNotes.data)
     + (typeof blocVerification === 'function' && !maVerif.error ? blocVerification(maVerif.data) : '')
+    + (typeof carteInstallerConnecte === 'function' ? carteInstallerConnecte() : '')
     + (typeof carteNotifications === 'function' ? carteNotifications() : '')
     + (typeof blocInfoLocalisation === 'function' ? blocInfoLocalisation() : '');
   const manque = [];
