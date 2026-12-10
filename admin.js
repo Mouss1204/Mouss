@@ -17,7 +17,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .caseLigne input{width:20px;height:20px;accent-color:var(--or)}
 </style>`);
 
-const ADM_UNIVERS = { afro: 'Afro', white: 'White', mixte: 'Mixte' };
+const ADM_UNIVERS = { afro: 'Afro', white: 'White', mixte: 'Mixte', ongles: 'Ongles', cils: 'Cils et sourcils', maquillage: 'Maquillage', barbier: 'Barbier', soins: 'Soins et bien-être', epilation: 'Épilation', henne: 'Henné et beauté orientale' };
 const ADM_PUBLICS = { femme: 'Femme', homme: 'Homme', enfant: 'Enfant' };
 const ADM_STATUTS = { en_attente: 'En attente', confirmee: 'Confirmé', annulee: 'Annulé', terminee: 'Terminé' };
 
