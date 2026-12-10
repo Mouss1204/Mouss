@@ -1,3 +1,6 @@
+// Date lisible, jamais « Invalid Date »
+function dateFr(d) { const t = new Date(d); return d && !isNaN(t) ? t.toLocaleDateString('fr-FR') : '—'; }
+
 // ===== MOUSS : page d'accueil, installation, fiche publique, parrainage, favoris, filtres, absences, statistiques =====
 
 (function () {
@@ -246,7 +249,7 @@ async function ficheProPublique(lien, connecte) {
     ${f.regles ? `<div class="sous">Les règles de ${esc((f.nom || '').split(' ')[0] || 'ce pro')}</div><div class="carte"><p class="doux" style="white-space:pre-line;font-size:.88rem">${esc(f.regles)}</p></div>` : ''}
     ${(f.avis || []).length ? `<div class="jour">Avis</div>` + f.avis.map(a => `
       <div class="avisCarte"><span class="etoiles">${etoiles(a.note)}</span>
-        <span class="doux" style="font-size:.75rem"> · ${new Date(a.created_at).toLocaleDateString('fr-FR')}</span>
+        <span class="doux" style="font-size:.75rem"> · ${dateFr(a.created_at)}</span>
         ${a.commentaire ? `<p style="margin-top:4px">${esc(a.commentaire)}</p>` : ''}</div>`).join('') : ''}
     <button class="btn contour" style="margin-top:16px" onclick="partager(window._partage.titre, window._partage.texte, window._partage.url)">Partager cette fiche</button>`);
   window._partage = { titre: (f.nom || 'Mouss') + ' sur Mouss', texte: 'Réserve avec ' + (f.nom || 'ce pro') + ' sur Mouss', url };
@@ -656,6 +659,11 @@ async function admRembourser(id) {
 
 // ---------- Admin : profil complet d'un compte ----------
 async function admProfil(id) {
+  setTimeout(async () => {
+    const { data } = await db.from('appareils').select('*').eq('user_id', id).order('derniere_connexion', { ascending: false });
+    if (!data || !$('vue')) return;
+    $('vue').insertAdjacentHTML('beforeend', `<div class="carte"><h3>📱 Appareils connectés (${data.length})</h3>${listeAppareils(data, true)}</div>`);
+  }, 900);
   setTimeout(async () => { const { data: t } = await db.rpc('admin_telephone', { p_id: id }); const z = $('telAdm'); if (z && t) z.innerHTML = `<a class="lien" style="margin:0" href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}">${esc(t)}</a>`; }, 400);
   chargement();
   const [p, gal, av, rdvC, rdvP, sanc, bloq, pm] = await Promise.all([
@@ -687,7 +695,7 @@ async function admProfil(id) {
       <div class="actions"><button class="btn" onclick="admModererAvatar('${c.id}', true).then(() => admProfil('${c.id}'))">✓ Valider</button>
       <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="admModererAvatar('${c.id}', false).then(() => admProfil('${c.id}'))">✕ Refuser</button></div></div>` : ''}
     <div class="carte">
-      ${ligne('Inscrit le', new Date(c.created_at).toLocaleDateString('fr-FR'))}
+      ${ligne('Inscrit le', dateFr(c.created_at))}
       ${ligne('Téléphone', `<span id="telAdm">${esc(c.telephone || '')}</span>`)}
       ${ligne('Adresse', esc([c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')))}
       ${ligne('Pays', esc(c.pays || ''))}
@@ -710,7 +718,7 @@ async function admProfil(id) {
         <button class="lien" style="margin:0;color:var(--rouge)" onclick="admModererPhoto(${g.id}, false)">Refuser</button>
       </div>`).join('') : ''}
     ${(bloq.data || []).length ? `<div class="sous">Textes bloqués (${bloq.data.length})</div>` + bloq.data.map(b => `
-      <div class="avisCarte"><span class="rouge" style="font-size:.8rem">${esc(b.categorie)} · ${esc(b.contexte)} · ${new Date(b.created_at).toLocaleDateString('fr-FR')}</span>
+      <div class="avisCarte"><span class="rouge" style="font-size:.8rem">${esc(b.categorie)} · ${esc(b.contexte)} · ${dateFr(b.created_at)}</span>
         <p style="margin-top:4px;font-size:.85rem">${esc(b.contenu)}</p></div>`).join('') : ''}
     ${avis.length ? `<div class="sous">Avis reçus</div>` + avis.map(a => `
       <div class="avisCarte"><span class="etoiles">${etoiles(a.note)}</span>${a.masque ? ' <span class="fourchette">(masqué)</span>' : ''}
@@ -749,7 +757,7 @@ async function admModeration() {
     <div class="sous">Nouvelles inscriptions (14 jours)</div>
     ${(inscrits.data || []).map(c => `
       <div class="ligne" style="cursor:pointer" onclick="admProfil('${c.id}')">
-        <span class="nom">${esc(c.nom || 'Sans nom')}<br><span class="fourchette">${c.role === 'pro' ? 'Pro' : 'Cliente'}${c.ville ? ' · ' + esc(c.ville) : ''} · ${new Date(c.created_at).toLocaleDateString('fr-FR')}</span></span>
+        <span class="nom">${esc(c.nom || 'Sans nom')}<br><span class="fourchette">${c.role === 'pro' ? 'Pro' : 'Cliente'}${c.ville ? ' · ' + esc(c.ville) : ''} · ${dateFr(c.created_at)}</span></span>
         <span class="prix" style="font-size:.85rem">Voir ›</span>
       </div>`).join('') || '<p class="doux">Aucune nouvelle inscription.</p>'}
 
@@ -757,7 +765,7 @@ async function admModeration() {
     <p class="fourchette">Ces textes n'ont jamais été livrés.</p>
     ${(bloq.data || []).map(b => `
       <div class="avisCarte" onclick="${b.auteur_id ? `admProfil('${b.auteur_id}')` : ''}" style="cursor:pointer">
-        <span class="rouge" style="font-size:.8rem">${esc(b.categorie)} · ${esc(b.contexte)} · ${esc(b.auteur && b.auteur.nom || '—')} · ${new Date(b.created_at).toLocaleDateString('fr-FR')}</span>
+        <span class="rouge" style="font-size:.8rem">${esc(b.categorie)} · ${esc(b.contexte)} · ${esc(b.auteur && b.auteur.nom || '—')} · ${dateFr(b.created_at)}</span>
         <p style="margin-top:4px;font-size:.85rem">${esc(b.contenu)}</p></div>`).join('') || '<p class="doux">Aucun texte bloqué ✓</p>'}
 
     <div class="sous">Mots et expressions interdits</div>
@@ -1458,4 +1466,72 @@ async function admEnregistrerPhaseTest() {
   if (error) return message('msgPt', traduire(error));
   message('msgPt', 'Enregistré ✓', true);
   afficherBandeauTest();
+}
+
+// ---------- Reconnaissance des appareils (sécurité) ----------
+// Chaque téléphone / ordinateur a un identifiant anonyme gardé sur l'appareil. Nouvel appareil = alerte au titulaire.
+function idAppareil() {
+  try {
+    let id = localStorage.getItem('mouss-appareil');
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+      localStorage.setItem('mouss-appareil', id);
+    }
+    return id;
+  } catch (e) { return 'sans-stockage'; }
+}
+async function libelleAppareil() {
+  const p = typeof plateforme === 'function' ? plateforme() : { nom: 'Appareil', nav: '' };
+  let modele = '';
+  try {
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      const h = await navigator.userAgentData.getHighEntropyValues(['model']);
+      modele = (h.model || '').trim();
+    }
+  } catch (e) {}
+  let nav = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox', safari: 'Safari', samsung: 'Samsung Internet', autre: 'navigateur' }[p.nav] || '';
+  try { if (navigator.brave && await navigator.brave.isBrave()) nav = 'Brave'; } catch (e) {}
+  const appli = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? ' · appli installée' : '';
+  const nom = p.nom.charAt(0).toUpperCase() + p.nom.slice(1);
+  return [modele ? nom + ' ' + modele : nom, nav].filter(Boolean).join(' · ') + appli;
+}
+let _verifAppareilLe = 0;
+async function verifierAppareil() {
+  if (typeof db === 'undefined' || !db || !etat.profil || Date.now() - _verifAppareilLe < 60000) return;
+  _verifAppareilLe = Date.now();
+  try {
+    const { data, error } = await db.rpc('signaler_appareil', { p_appareil: idAppareil(), p_libelle: await libelleAppareil() });
+    if (error || !data) return;
+    if (data.revoque) {
+      alert('🔐 Cet appareil a été déconnecté de ton compte (depuis un autre appareil ou par l\'administrateur). Reconnecte-toi avec ton e-mail et ton mot de passe.');
+      await db.auth.signOut();
+    }
+  } catch (e) { /* jamais bloquant */ }
+}
+// Vérifié aussi quand on revient sur l'appli et toutes les 10 minutes
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierAppareil(); });
+setInterval(verifierAppareil, 10 * 60 * 1000);
+
+function listeAppareils(liste, pourAdmin) {
+  const moi = idAppareil();
+  return (liste || []).map(a => `
+    <div class="ligne" style="align-items:center">
+      <span class="nom">${/iphone|ipad|android/i.test(a.libelle || '') ? '📱' : '💻'} <b>${esc(a.libelle || 'Appareil')}</b>${!pourAdmin && a.appareil_id === moi ? ' <span class="vert" style="font-size:.75rem">· cet appareil</span>' : ''}
+        <br><span class="fourchette">Dernière connexion : ${new Date(a.derniere_connexion).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · depuis le ${dateFr(a.premiere_connexion)}${a.revoque ? ' · <span class="rouge">déconnexion en cours</span>' : ''}</span></span>
+      ${(pourAdmin || a.appareil_id !== moi) && !a.revoque ? `<button class="btn contour" style="width:auto;margin:0;padding:6px 10px;font-size:.65rem" onclick="revoquerAppareil('${a.id}', ${pourAdmin ? `'${a.user_id}'` : 'null'})">Déconnecter</button>` : ''}
+    </div>`).join('') || '<p class="doux">Aucun appareil enregistré.</p>';
+}
+async function afficherMesAppareils() {
+  const z = $('mesAppareils'); if (!z) return;
+  const { data, error } = await db.from('appareils').select('*').eq('user_id', etat.profil.id).order('derniere_connexion', { ascending: false });
+  if (error || !data) { z.innerHTML = ''; return; }
+  z.innerHTML = `<div class="sous" style="margin-top:10px">📱 Mes appareils connectés (${data.length})</div>${listeAppareils(data, false)}
+    <p class="fourchette">Tu reçois une alerte à chaque connexion depuis un nouvel appareil. Un appareil que tu ne reconnais pas ? Déconnecte-le et change ton mot de passe.</p>`;
+}
+async function revoquerAppareil(id, userAdmin) {
+  if (!confirm('Déconnecter cet appareil ? La personne devra remettre l\'e-mail et le mot de passe du compte.')) return;
+  const { error } = await db.rpc('revoquer_appareil', { p_id: id });
+  if (error) return alert(traduire(error));
+  alert('✓ Cet appareil sera déconnecté dès sa prochaine utilisation (au plus tard dans 10 minutes). Pense aussi à changer le mot de passe.');
+  if (userAdmin) admProfil(userAdmin); else afficherMesAppareils();
 }
