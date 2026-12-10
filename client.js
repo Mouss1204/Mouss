@@ -413,7 +413,8 @@ async function cliFormuleSuite() {
     const d = await db.rpc('prix_deplacement', { p_pro: fo.pro.id, p_lat: moi.lat, p_lon: moi.lon, p_region: moi.region, p_ville: moi.ville });
     if (!d.error) dep = Number(d.data || 0);
   }
-  _prosListe[fo.pro.id] = { ...fo.pro, prix: calc.prix, prixFourniture: calc.prixFourniture, depEstime: dep };
+  const lp = [{ ...fo.pro }]; await ajouterLieux(lp);
+  _prosListe[fo.pro.id] = { ...lp[0], prix: calc.prix, prixFourniture: calc.prixFourniture, depEstime: dep };
   cliCreneaux(fo.pro.id);
 }
 
@@ -474,6 +475,18 @@ function retourAvantPro() {
 }
 
 // 6. Coiffeur
+// Où le pro reçoit : à domicile, au salon ou les deux
+async function ajouterLieux(liste) {
+  if (!liste || !liste.length) return liste;
+  const { data } = await db.rpc('lieux_pros', { p_ids: liste.map(p => p.id) });
+  const m = {}; (data || []).forEach(x => { m[x.id] = x; });
+  liste.forEach(p => { const x = m[p.id]; if (x) Object.assign(p, { lieux: x.lieux, salon_nom: x.salon_nom, salon_ville: x.salon_ville }); });
+  return liste;
+}
+function badgeLieux(p) {
+  const l = p.lieux || 'domicile';
+  return `<p class="doux" style="font-size:.8rem;margin-top:2px">${l === 'salon' ? '💈 En salon' : l === 'les_deux' ? '🏠 À domicile · 💈 En salon' : '🏠 À domicile'}</p>`;
+}
 async function cliChoisirPro() {
   const presta = resa.prestation;
   chargement('Recherche des coiffeurs…');
@@ -488,6 +501,7 @@ async function cliChoisirPro() {
       db.from('pros_notes').select('*').in('pro_id', ids)
     ]);
     if (r.error) return erreurEcran(r.error);
+    await ajouterLieux(r.data);
     if (!n.error) (n.data || []).forEach(x => { notes[x.pro_id] = x; });
     // Pros suspendus retirés ; recommandés en premier ; sanctionnés en dernier
     const rang = p => { const x = notes[p.id]; return !x ? 2 : x.en_bas ? 3 : x.premium ? 0 : x.recommande ? 1 : 2; };
@@ -550,7 +564,8 @@ async function cliChoisirPro() {
       ? `<p class="doux" style="margin-bottom:4px">Choisis ton coiffeur :</p>
          <p class="fourchette" style="margin-bottom:12px">Classement : pros recommandés et <b>Premium</b> (abonnement payant à Mouss) en premier, puis distance et note. <a href="conditions.html#classement" target="_blank" style="color:var(--gris)">En savoir plus</a></p>` + pros.map(p => {
         const f = _prosListe[p.id];
-        const affiche = f.depEstime != null ? fmtPrix(f.prix + f.depEstime, f.devise) : 'dès ' + fmtPrix(f.prix, f.devise);
+        const affiche = (f.lieux || 'domicile') !== 'domicile' ? (f.lieux === 'les_deux' ? 'dès ' : '') + fmtPrix(f.prix, f.devise)
+          : f.depEstime != null ? fmtPrix(f.prix + f.depEstime, f.devise) : 'dès ' + fmtPrix(f.prix, f.devise);
         const apporte = presta.fourniture && f.prixFourniture != null
           ? `<p class="doux" style="font-size:.85rem">Peut apporter ${FOURN[presta.fourniture].les} : +${fmtPrix(f.prixFourniture, f.devise)}</p>` : '';
         return `
@@ -565,6 +580,7 @@ async function cliChoisirPro() {
           ${f.notes && f.notes.recommande ? `<span class="recommande">✦ PRO RECOMMANDÉ</span>` : ''}
           ${typeof badgePremium === 'function' ? badgePremium(f.notes) : ''}
           ${typeof badgeVerifie === 'function' ? badgeVerifie(f.notes) : ''}
+          ${badgeLieux(f)}
           ${f.notes && f.notes.nb_avis
             ? `<p style="margin-top:4px"><span class="etoiles">${etoiles(f.notes.note_moyenne)}</span> <span class="doux" style="font-size:.85rem">${String(f.notes.note_moyenne).replace('.', ',')} · ${f.notes.nb_avis} avis</span>
                </p>`
@@ -621,7 +637,9 @@ function cliCreneaux(proId) {
   resa.debut = null;
   resa.fourniture = false;
   resa.lieu = null;
-  resa.deplacement = resa.pro.depEstime || 0;
+  const lx = resa.pro.lieux || 'domicile';
+  resa.ouSalon = lx === 'salon';
+  resa.deplacement = resa.ouSalon ? 0 : (resa.pro.depEstime || 0);
   resa.options = []; resa.optionsPrix = 0; resa.regles = null; resa.modePaiement = 'especes';
   const p = resa.prestation;
   const auj = aujourdhui();
@@ -649,10 +667,13 @@ function cliCreneaux(proId) {
     ${blocFourn}
     <div id="cOptions"></div>
     <div id="cPaiement"></div>
+    ${choixLieu()}
+    <div id="zoneAdrClient" style="${resa.ouSalon ? 'display:none' : ''}">
     <label>Adresse du rendez-vous</label>
     <input type="text" id="cAdr" placeholder="Numéro et rue" value="${esc(moi.adresse)}" onchange="cliCalculerDeplacement()">
     <label>Ville (et pays si besoin)</label>
     <input type="text" id="cVille" placeholder="Ex : Paris" value="${esc(moi.ville)}" onchange="cliCalculerDeplacement()">
+    </div>
     <div class="total"><span>Total</span><span class="prix" id="cTotal">${fmtPrix(prixTotal(), resa.pro.devise)}</span></div>
     <p class="doux" id="cTotalInfo" style="font-size:.8rem;margin-top:-6px"></p>
     <label>Date</label>
@@ -666,8 +687,29 @@ function cliCreneaux(proId) {
     <button class="btn" id="btnGo" onclick="cliConfirmer()">Confirmer la réservation</button>
     <div class="msg" id="msg"></div>`);
   cliChargerCreneaux();
-  if ($('cVille').value.trim()) cliCalculerDeplacement();
+  if (!resa.ouSalon && $('cVille').value.trim()) cliCalculerDeplacement();
   cliChargerOptions();
+}
+
+// À domicile ou au salon (selon ce que propose le pro)
+function choixLieu() {
+  const lx = resa.pro.lieux || 'domicile';
+  const ville = esc(resa.pro.salon_ville || resa.pro.ville || '');
+  const salonTxt = `💈 Au salon${resa.pro.salon_nom ? ' « ' + esc(resa.pro.salon_nom) + ' »' : ''}${ville ? ' à ' + ville : ''}`;
+  if (lx === 'domicile') return `<label>Lieu</label><p class="doux" style="font-size:.88rem">🏠 À domicile : le pro vient chez toi.</p>`;
+  if (lx === 'salon') return `<label>Lieu</label><p class="doux" style="font-size:.88rem">${salonTxt}. Pas de frais de déplacement.<br><span class="fourchette">L'adresse exacte s'affiche après la confirmation du rendez-vous.</span></p>`;
+  return `<label>Lieu</label>
+    <label class="optFourn"><input type="radio" name="lieuResa" ${resa.ouSalon ? '' : 'checked'} onchange="cliChoisirLieu(false)"> 🏠 À domicile (le pro vient chez toi)</label>
+    <label class="optFourn"><input type="radio" name="lieuResa" ${resa.ouSalon ? 'checked' : ''} onchange="cliChoisirLieu(true)"> ${salonTxt} · sans frais de déplacement</label>
+    <p class="fourchette" id="infoSalon" style="${resa.ouSalon ? '' : 'display:none'}">L'adresse exacte du salon s'affiche après la confirmation du rendez-vous.</p>`;
+}
+function cliChoisirLieu(salon) {
+  resa.ouSalon = salon;
+  $('zoneAdrClient').style.display = salon ? 'none' : '';
+  if ($('infoSalon')) $('infoSalon').style.display = salon ? '' : 'none';
+  if (salon) { resa.deplacement = 0; majTotal(); $('cTotalInfo').textContent = 'Au salon : pas de frais de déplacement.'; }
+  else if ($('cVille').value.trim()) cliCalculerDeplacement();
+  else { resa.deplacement = resa.pro.depEstime || 0; majTotal(); }
 }
 
 // Options du pro (perles, mèches…) et ses règles à accepter
@@ -790,13 +832,14 @@ function cliChoisirHeure(bouton) {
 // 8. Confirmation
 async function cliConfirmer() {
   const note = $('cNote').value.trim();
-  if (!$('cAdr').value.trim()) return message('msg', "Indique l'adresse du rendez-vous.");
-  if (!$('cVille').value.trim()) return message('msg', 'Indique la ville du rendez-vous.');
+  if (!resa.ouSalon && !$('cAdr').value.trim()) return message('msg', "Indique l'adresse du rendez-vous.");
+  if (!resa.ouSalon && !$('cVille').value.trim()) return message('msg', 'Indique la ville du rendez-vous.');
   if (!resa.debut) return message('msg', 'Choisis une heure.');
   if (resa.regles && !($('cReglesOk') && $('cReglesOk').checked)) return message('msg', 'Lis et accepte les règles du pro pour réserver.');
   const b = $('btnGo');
   occupe(b, true, 'Réservation…');
-  if (!resa.lieu) await cliCalculerDeplacement();
+  if (resa.ouSalon) resa.lieu = { adresse: null, ville: resa.pro.salon_ville || resa.pro.ville || null, region: null, lat: null, lon: null };
+  else if (!resa.lieu) await cliCalculerDeplacement();
   const debut = resa.debut;
   const fin = new Date(new Date(debut).getTime() + dureeResa() * 60000).toISOString();
   const { error } = await db.from('reservations').insert({
@@ -807,7 +850,8 @@ async function cliConfirmer() {
     couleur: resa.couleur, fourniture_par_pro: resa.fourniture,
     options: resa.options && resa.options.length ? resa.options : null,
     regles_acceptees: !!resa.regles,
-    mode_paiement: ['carte', 'wero'].includes(resa.modePaiement) ? resa.modePaiement : 'especes'
+    mode_paiement: ['carte', 'wero'].includes(resa.modePaiement) ? resa.modePaiement : 'especes',
+    lieu: resa.ouSalon ? 'salon' : 'domicile'
   });
   occupe(b, false, 'Confirmer la réservation');
   if (error) {
@@ -817,10 +861,12 @@ async function cliConfirmer() {
     }
     return message('msg', traduire(error));
   }
-  const r = await db.from('profiles').update({
-    adresse: resa.lieu.adresse, ville: resa.lieu.ville, region: resa.lieu.region, lat: resa.lieu.lat, lon: resa.lieu.lon
-  }).eq('id', etat.profil.id).select().single();
-  if (r.data) etat.profil = r.data;
+  if (!resa.ouSalon) {
+    const r = await db.from('profiles').update({
+      adresse: resa.lieu.adresse, ville: resa.lieu.ville, region: resa.lieu.region, lat: resa.lieu.lat, lon: resa.lieu.lon
+    }).eq('id', etat.profil.id).select().single();
+    if (r.data) etat.profil = r.data;
+  }
 
   const p = resa.prestation;
   const res = resume();
@@ -836,7 +882,7 @@ async function cliConfirmer() {
         ${res ? `<p class="doux">${res}</p>` : ''}
         ${fourn ? `<p class="doux">${fourn}</p>` : ''}
         <p class="doux">avec ${esc(resa.pro.nom || 'Coiffeur Mouss')}</p>
-        <p class="doux">${esc(resa.lieu.adresse)}, ${esc(resa.lieu.ville)}</p>
+        <p class="doux">${resa.ouSalon ? '💈 Au salon · l\'adresse s\'affiche dans « Mes RDV » après confirmation' : '🏠 ' + esc(resa.lieu.adresse) + ', ' + esc(resa.lieu.ville)}</p>
         <div class="total"><span>Total</span><span class="prix">${fmtPrix(prixTotal(), resa.pro.devise)}</span></div>
       </div>
       <p class="doux">Le coiffeur va confirmer ton rendez-vous. Tu suivras son statut dans « Mes RDV ».</p>
@@ -848,7 +894,7 @@ async function cliConfirmer() {
 async function cliMesRdv() {
   chargement();
   const { data, error } = await db.from('reservations')
-    .select('id, debut, fin, prix, devise, adresse, ville, statut, longueur, couleur, fourniture_par_pro, absence_client, options, mode_paiement, paiement_statut, paiement_session, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
+    .select('id, debut, fin, prix, devise, adresse, ville, lieu, statut, longueur, couleur, fourniture_par_pro, absence_client, options, mode_paiement, paiement_statut, paiement_session, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
     .eq('client_id', etat.profil.id).order('debut', { ascending: false }).limit(50);
   if (error) return erreurEcran(error);
   const [mesAvis, mesRecl] = await Promise.all([
@@ -881,6 +927,9 @@ async function cliMesRdv() {
       ${det ? `<p class="doux" style="font-size:.9rem">${det}</p>` : ''}
       ${(r.options || []).length ? `<p class="doux" style="font-size:.85rem">Options : ${r.options.map(o => esc(o.nom)).join(', ')}</p>` : ''}
       <p class="doux">avec ${esc(r.pro && r.pro.nom)}</p>
+      ${r.lieu === 'salon'
+        ? (actif(r) && r.statut === 'confirmee' ? `<p class="doux" id="salon-${r.id}">💈 Au salon · chargement de l'adresse…</p>` : `<p class="doux">💈 Au salon${r.statut === 'en_attente' ? ' · adresse après confirmation' : ''}</p>`)
+        : (r.adresse ? `<p class="doux" style="font-size:.85rem">🏠 ${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>` : '')}
       ${actif(r) && r.statut === 'confirmee' && typeof appelerRdv === 'function'
         ? `<button class="btn contour" style="display:inline-block;width:auto;margin:8px 0 4px;padding:0 16px" onclick="appelerRdv('${r.id}')">📞 Appeler ${esc(r.pro && r.pro.nom || 'mon coiffeur')}</button>` : ''}
       <p class="statut-${r.statut}" style="font-size:.85rem;margin-top:4px">${r.absence_client ? 'Absence signalée par le coiffeur' : libelle[r.statut]}</p>
@@ -914,6 +963,12 @@ async function cliMesRdv() {
         <button class="btn contour" onclick="activerMenu('reserver'); cliReserver()">Réserver</button></div>`}
     ${passes.length ? `<div class="jour">Historique</div>` + passes.map(carte).join('') : ''}`);
   if (typeof verifierPaiementsEnAttente === 'function') verifierPaiementsEnAttente(data);
+  data.filter(r => r.lieu === 'salon' && r.statut === 'confirmee').forEach(async r => {
+    const { data: a } = await db.rpc('adresse_salon_rdv', { p_resa: r.id });
+    const z = $('salon-' + r.id); if (!z || !a) return;
+    const txt = [a.adresse, [a.code_postal, a.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    z.innerHTML = `💈 <b>${esc(a.nom || 'Salon')}</b> : ${esc(txt)} · <a class="lien" style="margin:0" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(txt)}">Itinéraire</a>`;
+  });
 }
 
 async function cliAnnuler(id) {
