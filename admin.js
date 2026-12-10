@@ -81,6 +81,10 @@ async function admTableau() {
       <h3>✉ Envoyer un message</h3>
       <p class="doux">À tous les pros, à toutes les clientes ou à tout le monde (pour une seule personne : bouton « Écrire » dans Comptes)</p>
     </div>
+    <div class="carte choix" onclick="admPhaseTest()" style="border-left-color:var(--or)">
+      <h3>🧪 Phase test</h3>
+      <p class="doux">Commission offerte aux pros et bandeau « Version test » : activer, arrêter, date de fin</p>
+    </div>
     <div class="carte choix" onclick="admStats()" style="border-left-color:var(--vert)">
       <h3>📊 Statistiques</h3>
       <p class="doux">Inscrits, rendez-vous, absences, commissions et Premium du mois</p>
