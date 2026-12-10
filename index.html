@@ -10,6 +10,12 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mouss">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="application-name" content="Mouss">
+<meta name="msapplication-TileColor" content="#111111">
+<meta name="msapplication-TileImage" content="icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="preconnect" href="https://ndgzvhtaoudnqqbvnjpb.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,6 +26,10 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font-family:'Inter',sans-serif;background:var(--noir);color:var(--creme);min-height:100vh;padding-bottom:84px}
 .app{max-width:520px;margin:0 auto}
+header{padding-top:max(14px, env(safe-area-inset-top))}
+@media (max-width:340px){html{font-size:14px}}
+@media (min-width:1400px){.app,nav .in{max-width:980px}}
+@media (min-width:1900px){html{font-size:18px}}
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid rgba(201,164,76,.2);position:sticky;top:0;background:var(--noir);z-index:10}
 .logo{font-family:'Playfair Display',serif;font-size:1.4rem;letter-spacing:5px;color:var(--or);line-height:1}
 .slogan{font-size:.6rem;letter-spacing:3px;text-transform:uppercase;opacity:.7;margin-top:3px}
