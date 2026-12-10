@@ -90,15 +90,12 @@ async function proPlanning() {
   ]);
   if (rdv.error) return erreurEcran(rdv.error);
 
-  const nomsLongueur = { courte: 'Courte', mi_longue: 'Mi-longue', longue: 'Longue', tres_longue: 'Très longue', extra_longue: 'Extra longue' };
   let html = `<h2>Mon planning</h2>`
     + (typeof blocPortefeuille === 'function' ? blocPortefeuille(monPf) : '')
     + blocQualite(sanction.data, mesNotes.data)
     + (typeof blocVerification === 'function' && !maVerif.error ? blocVerification(maVerif.data) : '')
     + (typeof carteNotifications === 'function' ? carteNotifications() : '')
-    + (typeof blocInfoLocalisation === 'function' ? blocInfoLocalisation() : '')
-    + (typeof blocPaiementCarte === 'function' ? blocPaiementCarte() : '')
-    + (typeof blocLienPublic === 'function' ? blocLienPublic() : '');
+    + (typeof blocInfoLocalisation === 'function' ? blocInfoLocalisation() : '');
   const manque = [];
   if (!nbPresta.count) manque.push('<b>tes univers et tes prestations</b>');
   if (!nbHoraires.count) manque.push('<b>tes horaires</b>');
@@ -107,12 +104,145 @@ async function proPlanning() {
     html += `<div class="carte"><h3>Rends-toi visible</h3>
       <p class="doux">Pour recevoir des réservations, indique ${manque.join(', ')}.</p></div>`;
   }
-  if (!rdv.data.length) html += `<p class="doux centre" style="padding:30px 0">Aucun rendez-vous à venir.</p>`;
+  // Créneaux bloqués (rendez-vous perso, pause…)
+  const bl = await db.from('creneaux_bloques').select('id, debut, fin, motif').eq('pro_id', moi)
+    .gte('fin', new Date().toISOString()).order('debut').limit(200);
+  _planning = { rdv: rdv.data, bloques: bl.error ? [] : bl.data };
 
-  let jourCourant = '';
-  for (const r of rdv.data) {
-    const j = fmtJour(r.debut);
-    if (j !== jourCourant) { html += `<div class="jour">${j}</div>`; jourCourant = j; }
+  // 1) Demandes à confirmer, toujours en haut
+  const attente = rdv.data.filter(r => r.statut === 'en_attente');
+  if (attente.length) {
+    html += `<div class="jour" style="color:var(--orange)">⏳ À confirmer (${attente.length})</div>`
+      + attente.map(carteRdvPro).join('');
+  }
+  // 2) Agenda jour par jour
+  html += `<div class="jour">📅 Mon agenda</div>
+    <div id="bandeJours" class="bandeJours"></div>
+    <div id="vueJour"></div>
+    <div class="actions" style="margin-bottom:6px">
+      <button class="btn contour" onclick="proBloquerCreneau()">🔒 Bloquer un créneau</button>
+      <button class="btn contour" onclick="proHoraires()">◷ Horaires et pauses</button>
+    </div>`;
+  // 3) Outils (paiement, lien) repliés pour garder l'agenda lisible
+  html += `<details class="bloc" style="margin-top:18px"><summary>⚙ Paiements, lien Mouss et outils</summary><div class="contenu">
+      ${typeof blocPaiementCarte === 'function' ? blocPaiementCarte() : ''}
+      ${typeof blocLienPublic === 'function' ? blocLienPublic() : ''}
+    </div></details>`;
+  afficher(html);
+  if (!_jourPlanning) {
+    const auj = aujourdhui();
+    const conf = rdv.data.filter(r => r.statut === 'confirmee').map(r => cleJour(r.debut)).sort();
+    _jourPlanning = conf.includes(auj) || !conf.length ? auj : (conf.find(j => j >= auj) || conf[conf.length - 1]);
+  }
+  afficherJourPlanning(_jourPlanning);
+}
+
+let _planning = { rdv: [], bloques: [] };
+let _jourPlanning = null;
+function cleJour(iso) { return new Date(iso).toLocaleDateString('en-CA', { timeZone: CONFIG.fuseau }); }
+function dureeTxt(min) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ' ' + String(m).padStart(2, '0') : ''}` : `${m} min`; }
+
+function afficherJourPlanning(cle) {
+  _jourPlanning = cle;
+  const auj = aujourdhui();
+  const conf = _planning.rdv.filter(r => r.statut === 'confirmee');
+  // Bande des jours : du plus ancien RDV non terminé jusqu'à 14 jours (ou le dernier RDV)
+  const cles = conf.map(r => cleJour(r.debut)).concat(_planning.bloques.map(b => cleJour(b.debut)));
+  const debut = [auj].concat(cles).sort()[0];
+  const finMin = new Date(auj + 'T12:00:00'); finMin.setDate(finMin.getDate() + 13);
+  const dernier = cles.sort().slice(-1)[0];
+  const fin = dernier && dernier > finMin.toLocaleDateString('en-CA') ? dernier : finMin.toLocaleDateString('en-CA');
+  const jours = [];
+  for (let d = new Date(debut + 'T12:00:00'); d.toLocaleDateString('en-CA') <= fin && jours.length < 62; d.setDate(d.getDate() + 1)) jours.push(d.toLocaleDateString('en-CA'));
+  const z = $('bandeJours');
+  if (z) {
+    z.innerHTML = jours.map(j => {
+      const n = conf.filter(r => cleJour(r.debut) === j).length;
+      const dt = new Date(j + 'T12:00:00');
+      const nom = j === auj ? 'Auj.' : dt.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '');
+      return `<button class="jourPuce${j === cle ? ' actif' : ''}${j < auj ? ' passe' : ''}" onclick="afficherJourPlanning('${j}')">
+        <span>${nom}</span><b>${dt.getDate()}</b>${n ? `<i>${n}</i>` : '<i class="vide">·</i>'}</button>`;
+    }).join('');
+    const act = z.querySelector('.actif');
+    if (act) act.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  const v = $('vueJour');
+  if (!v) return;
+  const duJour = conf.filter(r => cleJour(r.debut) === cle).sort((a, b) => new Date(a.debut) - new Date(b.debut));
+  const bloques = _planning.bloques.filter(b => cleJour(b.debut) === cle);
+  const titre = new Date(cle + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (!duJour.length && !bloques.length) {
+    v.innerHTML = `<p class="doux centre" style="padding:22px 0">${esc(titre)} : aucun rendez-vous.<br><span style="font-size:.85rem">Tes créneaux libres sont proposés aux clientes.</span></p>`;
+    return;
+  }
+  // Résumé de la journée
+  const pause = Number(etat.profil.pause_minutes ?? 30);
+  const minutes = duJour.reduce((t, r) => t + (new Date(r.fin || r.debut) - new Date(r.debut)) / 60000, 0);
+  const totaux = {};
+  duJour.forEach(r => { const d = r.devise || maDevise(); totaux[d] = (totaux[d] || 0) + Number(r.prix || 0); });
+  let h = `<div class="resumeJour">
+      <b>${esc(titre.charAt(0).toUpperCase() + titre.slice(1))}</b>
+      <span>${duJour.length} rendez-vous${duJour.length ? ` · ${fmtHeure(duJour[0].debut)} → ${fmtHeure(duJour[duJour.length - 1].fin || duJour[duJour.length - 1].debut)} · ${dureeTxt(minutes)} de prestations` : ''}</span>
+      ${Object.keys(totaux).length ? `<span class="or">${Object.entries(totaux).map(([d, t]) => fmtPrix(t, d)).join(' + ')} prévus</span>` : ''}
+      ${etat.profil.max_rdv_jour ? `<span class="doux">Maximum : ${etat.profil.max_rdv_jour} par jour${duJour.length >= etat.profil.max_rdv_jour ? ' · <b class="orange">complet</b>' : ''}</span>` : ''}
+    </div>`;
+  // Frise : rendez-vous et créneaux bloqués dans l'ordre, avec le temps libre entre eux
+  const elems = duJour.map(r => ({ t: 'rdv', debut: new Date(r.debut), fin: new Date(r.fin || r.debut), r }))
+    .concat(bloques.map(b => ({ t: 'bloc', debut: new Date(b.debut), fin: new Date(b.fin), b })))
+    .sort((a, b) => a.debut - b.debut);
+  let precedent = null;
+  for (const e of elems) {
+    if (precedent) {
+      const ecart = (e.debut - precedent.fin) / 60000;
+      if (ecart < 0) h += `<p class="ecartRdv rouge">⚠ Chevauchement de ${dureeTxt(-ecart)} avec le précédent</p>`;
+      else if (precedent.t === 'rdv' && e.t === 'rdv' && ecart < pause) h += `<p class="ecartRdv orange">🚗 Seulement ${dureeTxt(ecart)} pour te déplacer (ta pause : ${dureeTxt(pause)})</p>`;
+      else if (ecart >= 1) h += `<p class="ecartRdv">⏸ ${dureeTxt(ecart)} de libre</p>`;
+    }
+    if (e.t === 'rdv') h += carteRdvPro(e.r);
+    else h += `<div class="carte blocCreneau"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <span>🔒 <b>${fmtHeure(e.b.debut)} – ${fmtHeure(e.b.fin)}</b> · ${esc(e.b.motif || 'Créneau bloqué')}</span>
+        <button class="lien" style="margin:0" onclick="proDebloquer(${e.b.id})">Débloquer</button></div></div>`;
+    if (!precedent || e.fin > precedent.fin) precedent = e;
+  }
+  v.innerHTML = h;
+}
+
+// Bloquer un créneau (rendez-vous perso, pause déjeuner…) : il n'est plus proposé aux clientes
+function proBloquerCreneau() {
+  const j = _jourPlanning || aujourdhui();
+  const html = `
+    <h2>🔒 Bloquer un créneau</h2>
+    <p class="doux">Ce créneau ne sera plus proposé aux clientes.</p>
+    <label>Date</label><input type="date" id="blJour" value="${j}" min="${aujourdhui()}">
+    <div style="display:flex;gap:10px">
+      <div style="flex:1"><label>De</label><input type="time" id="blDe" value="12:00" step="900"></div>
+      <div style="flex:1"><label>À</label><input type="time" id="blA" value="13:00" step="900"></div>
+    </div>
+    <label>Motif (visible par toi seul)</label><input id="blMotif" maxlength="80" placeholder="Pause déjeuner, rendez-vous perso…">
+    <button class="btn" onclick="proEnregistrerBlocage()">Bloquer</button>
+    <div id="msgBl" class="msg"></div>`;
+  if (typeof ouvrirModale === 'function') ouvrirModale(html); else afficher(html);
+}
+async function proEnregistrerBlocage() {
+  const j = $('blJour').value, de = $('blDe').value, a = $('blA').value;
+  if (!j || !de || !a || a <= de) return message('msgBl', 'Indique une date et une heure de fin après l\'heure de début.');
+  const { error } = await db.from('creneaux_bloques').insert({
+    pro_id: etat.profil.id, debut: parisISO(j, de), fin: parisISO(j, a), motif: $('blMotif').value.trim() || null });
+  if (error) return message('msgBl', traduire(error));
+  if (typeof fermerModale === 'function') fermerModale();
+  _jourPlanning = j;
+  proPlanning();
+}
+async function proDebloquer(id) {
+  if (!confirm('Débloquer ce créneau ? Il sera de nouveau proposé aux clientes.')) return;
+  const { error } = await db.from('creneaux_bloques').delete().eq('id', id);
+  if (error) return alert(traduire(error));
+  proPlanning();
+}
+
+const NOMS_LONGUEUR_PRO = { courte: 'Courte', mi_longue: 'Mi-longue', longue: 'Longue', tres_longue: 'Très longue', extra_longue: 'Extra longue' };
+function carteRdvPro(r) {
+  const nomsLongueur = NOMS_LONGUEUR_PRO;
     const passe = new Date(r.debut) <= new Date();
     const p = r.prestation || {};
     const dv = r.devise || maDevise();
@@ -128,7 +258,7 @@ async function proPlanning() {
     ].filter(Boolean).join(' · ');
     const prest = r.prix_prestation != null ? r.prix_prestation : r.prix;
     const dist = r.distance_km != null ? ' · ' + fmtDistance(r.distance_km) : '';
-    html += `
+    return `
       <div class="carte">
         <div style="display:flex;justify-content:space-between;gap:10px">
           <h3>${fmtHeure(r.debut)} – ${fmtHeure(r.fin)}</h3>
@@ -166,9 +296,8 @@ async function proPlanning() {
           ? `<button class="lien" onclick="ouvrirConversation('${r.id}')">💬 Messages et changement d'horaire</button>` : ''}
         <div class="msg" id="m-${r.id}"></div>
       </div>`;
-  }
-  afficher(html);
 }
+
 
 // ---------- QUALITÉ : avertissements, sanctions et avis ----------
 function blocQualite(s, n) {
@@ -744,6 +873,13 @@ async function proSupprimerFormule(id) {
 const JOURS = [[1, 'Lundi'], [2, 'Mardi'], [3, 'Mercredi'], [4, 'Jeudi'],
                [5, 'Vendredi'], [6, 'Samedi'], [0, 'Dimanche']];
 
+async function enregistrerOrganisation() {
+  const pause = Number($('hPause').value), max = $('hMax').value ? Number($('hMax').value) : null;
+  const { error } = await db.from('profiles').update({ pause_minutes: pause, max_rdv_jour: max }).eq('id', etat.profil.id);
+  if (error) return message('msgOrg', traduire(error));
+  etat.profil.pause_minutes = pause; etat.profil.max_rdv_jour = max;
+  message('msgOrg', 'Enregistré ✓', true);
+}
 async function proHoraires() {
   chargement();
   const moi = etat.profil.id;
@@ -771,6 +907,18 @@ async function proHoraires() {
     }).join('')}
     <button class="btn" id="btnGo" onclick="enregistrerHoraires()">Enregistrer mes horaires</button>
     <div class="msg" id="msg"></div>
+    <h2 style="margin-top:40px">Mon organisation</h2>
+    <div class="carte">
+      <label>Temps entre deux rendez-vous (trajet, pause)</label>
+      <select id="hPause">${[0, 15, 30, 45, 60, 90, 120].map(m => `<option value="${m}" ${Number(etat.profil.pause_minutes ?? 30) === m ? 'selected' : ''}>${m ? (m < 60 ? m + ' min' : (m / 60) + ' h' + (m % 60 ? ' 30' : '')) : 'Aucun'}</option>`).join('')}</select>
+      <p class="fourchette">Les clientes ne pourront pas réserver juste après un autre rendez-vous : tu as le temps de te déplacer.</p>
+      <label>Nombre maximum de rendez-vous par jour</label>
+      <select id="hMax"><option value="">Pas de limite</option>${[1, 2, 3, 4, 5, 6, 7, 8, 10, 12].map(n => `<option value="${n}" ${Number(etat.profil.max_rdv_jour) === n ? 'selected' : ''}>${n} par jour</option>`).join('')}</select>
+      <p class="fourchette">Une fois ce nombre atteint, la journée s'affiche « complète » pour les clientes.</p>
+      <button class="btn" onclick="enregistrerOrganisation()">Enregistrer</button>
+      <div class="msg" id="msgOrg"></div>
+      <p class="doux" style="font-size:.85rem;margin-top:10px">Pour un rendez-vous perso ou une pause déjeuner : <b>Planning → 🔒 Bloquer un créneau</b>.</p>
+    </div>
     <h2 style="margin-top:40px">Mes congés</h2>
     ${abs.data.length ? abs.data.map(a => `
       <div class="ligne">
