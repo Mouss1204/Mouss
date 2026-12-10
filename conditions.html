@@ -72,7 +72,7 @@ a{color:var(--or)}
   <li>Les frais de déplacement sont plafonnés selon la distance : 5 € au maximum à moins de 5 km, 10 € au maximum à moins de 20 km ou dans la même région, 50 € au maximum dans une autre région (ou l'équivalent dans la devise du pays).</li>
   <li>Une réservation doit être faite au moins 2 heures à l'avance.</li>
   <li>Le client et le professionnel peuvent s'écrire dans l'appli et proposer un autre horaire.</li>
-  <li><b>Paiement :</b> le client règle le prix total au professionnel, soit en espèces le jour du rendez-vous, soit par carte bancaire si le professionnel l'accepte. Le paiement par carte est proposé après la confirmation du rendez-vous et traité par Stripe (Stripe Connect) : l'argent est versé directement sur le compte de paiement du professionnel, Mouss n'encaisse aucune somme pour le compte du client. Si un rendez-vous payé par carte est annulé, le client est remboursé automatiquement sur sa carte.</li>
+  <li><b>Paiement :</b> le client règle le prix total au professionnel, soit en espèces le jour du rendez-vous, soit par Wero ou virement instantané directement de banque à banque, soit par carte bancaire, selon ce que le professionnel accepte. Le paiement Wero ou par virement se fait hors de Mouss, directement entre le client et le professionnel : Mouss n'y intervient pas et ne peut pas le rembourser ; le numéro Wero du professionnel n'est montré qu'au client d'un rendez-vous confirmé, à partir de 3 heures avant le rendez-vous. Le paiement par carte est proposé après la confirmation du rendez-vous et traité par Stripe (Stripe Connect) : l'argent est versé directement sur le compte de paiement du professionnel, Mouss n'encaisse aucune somme pour le compte du client. Si un rendez-vous payé par carte est annulé, le client est remboursé automatiquement sur sa carte.</li>
 </ul>
 
 <h2 id="annulation">4. Annulation et fin de rendez-vous</h2>
@@ -83,7 +83,7 @@ a{color:var(--or)}
   <li>Le professionnel qui annule un rendez-vous confirmé doit indiquer un motif. À 3 annulations sur 30 jours, il reçoit un avertissement ; à 5, son compte est suspendu 15 jours (voir l'article 7 pour la contestation).</li>
   <li>Pendant un rendez-vous confirmé, le professionnel peut signaler son arrivée avec « Je suis arrivé » ; l'application vérifie alors la distance jusqu'à l'adresse du rendez-vous (article 8).</li>
   <li>Si le client n'est pas présent sans avoir prévenu, le professionnel peut le signaler une fois l'heure passée. Après 3 absences sur 6 mois, le client ne peut plus réserver pendant 30 jours.</li>
-  <li>Il est interdit de s'arranger pour annuler un rendez-vous sur Mouss et le réaliser en dehors de l'application. Avant la confirmation, les numéros de téléphone et adresses e-mail écrits dans les messages sont masqués automatiquement.</li>
+  <li>Il est interdit de s'arranger pour annuler un rendez-vous sur Mouss et le réaliser en dehors de l'application. Les numéros de téléphone ne sont visibles qu'à partir de 3 heures avant le rendez-vous confirmé (bouton « Appeler »), et jusqu'à 2 heures après ; avant, les échanges se font par la messagerie Mouss, où les numéros et adresses e-mail écrits sont masqués automatiquement.</li>
 </ul>
 
 <h2 id="pros">5. Engagements des professionnels</h2>
@@ -96,7 +96,7 @@ a{color:var(--or)}
 </ul>
 
 <h2 id="commission">6. Commission de Mouss</h2>
-<p>Le client règle la prestation directement au professionnel (espèces). Mouss perçoit auprès du professionnel une commission calculée sur le prix total du rendez-vous (prestation, déplacement et fournitures). Le client ne paie aucuns frais à Mouss.</p>
+<p>Le client règle la prestation directement au professionnel (espèces, Wero, virement ou carte). Mouss perçoit auprès du professionnel une commission calculée sur le prix total du rendez-vous (prestation, déplacement et fournitures). Le client ne paie aucuns frais à Mouss.</p>
 <p><b>Porte-monnaie :</b> chaque professionnel dispose d'un porte-monnaie qu'il recharge (1 € minimum). La commission y est prélevée au moment où il <b>accepte</b> un rendez-vous. Un découvert de 5 € maximum (ou l'équivalent dans la devise du pays) est autorisé ; au-delà, il doit recharger son porte-monnaie pour accepter de nouveaux rendez-vous. Le Premium, lui, ne peut être payé qu'avec un solde suffisant. La commission est recréditée automatiquement si la demande est refusée, si le client annule ou ne vient pas, si l'équipe Mouss annule, ou si le professionnel annule avec l'un des motifs proposés (empêchement personnel, maladie ou urgence, client injoignable, adresse erronée, demande du client). Avec le motif « Autre », la commission est recréditée après vérification par l'équipe Mouss. Elle n'est pas recréditée si le professionnel annule alors que l'application a constaté sa présence à moins de 300 mètres du lieu du rendez-vous ou son arrivée signalée : cette annulation est présumée frauduleuse (prestation réalisée hors de l'application). Le professionnel peut contester cette décision dans les conditions de l'article 7. Le solde sert uniquement à payer les services de Mouss ; il est remboursé sur demande au professionnel qui quitte Mouss.</p>
 <p><b>Formules au choix du professionnel :</b></p>
 <ul>
