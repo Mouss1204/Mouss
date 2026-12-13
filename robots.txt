@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /*?transfert=
+Disallow: /*?code=
+
+Sitemap: https://moussbeauty.fr/sitemap.xml
