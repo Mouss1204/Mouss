@@ -280,7 +280,7 @@ function formInscription() {
         <label class="carteRole"><input type="radio" name="roleInscr" value="client" checked>
           <b>Cliente / Client</b><span>Je réserve des prestations</span></label>
         <label class="carteRole"><input type="radio" name="roleInscr" value="pro">
-          <b>Pro de la beauté</b><span>Je propose mes prestations</span></label>
+          <b>Pro de la beauté</b><span>Je propose mes prestations</span><span style="color:var(--vert)">🎁 3 mois sans commission dès ta 1ʳᵉ cliente</span></label>
       </div>
       <p class="doux" style="font-size:.8rem;margin:6px 0 0">Tu pourras changer plus tard dans ton profil.</p>
       <label>Nom complet</label>
@@ -589,8 +589,9 @@ function blocRole(p) {
   if (p.role === 'client') {
     return `
       <div class="carte" style="margin-top:30px">
-        <h3>Tu es coiffeur ou coiffeuse ?</h3>
+        <h3>Tu es pro de la beauté ?</h3>
         <p class="doux">Passe en compte pro pour proposer tes prestations aux clients Mouss.</p>
+        <p style="color:var(--vert);font-size:.9rem;margin:4px 0 0">🎁 3 mois sans commission dès ta 1ʳᵉ cliente</p>
         <button class="btn contour" id="btnRole" onclick="changerRole('devenir_pro')">Devenir pro</button>
         <div class="msg" id="msgRole"></div>
       </div>`;
