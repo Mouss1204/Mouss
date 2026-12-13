@@ -30,7 +30,7 @@ const EN_EXACT = {
   'Châtain': 'Chestnut', 'Châtain clair': 'Light chestnut', 'Caramel': 'Caramel', 'Blond miel (27)': 'Honey blonde (27)',
   'Blond': 'Blonde', 'Blond platine (613)': 'Platinum blonde (613)', 'Cuivré (30)': 'Copper (30)', 'Roux (350)': 'Auburn (350)',
   'Bordeaux': 'Burgundy', 'Rouge': 'Red', 'Violet': 'Purple', 'Bleu': 'Blue', 'Rose': 'Pink', 'Gris argent': 'Silver grey',
-  'Autre (je précise en remarque)': 'Other (I will specify in the note)', 'Tresses': 'Braids', 'MOUSS': 'MOUSS', 'Voir': 'Show', 'Masquer': 'Hide', 'Installer': 'Install'
+  'Autre (je précise en remarque)': 'Other (I will specify in the note)', 'Tresses': 'Braids', 'MOUSS': 'MOUSS', 'Voir': 'Show', 'Masquer': 'Hide', 'Installer': 'Install', '📲 Installer': '📲 Install'
 };
 
 // ---------- Morceaux de phrases (remplacés partout dans le texte) ----------
