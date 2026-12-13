@@ -120,7 +120,14 @@ addEventListener('appinstalled', () => { const c = $('carteInstall'); if (c) c.r
 // ---------- Page d'accueil (visiteurs non connectés) ----------
 const _ecranConnexionBase = ecranConnexion;
 ecranConnexion = function (onglet) {
-  // Connexion obligatoire avant tout : inscription si on arrive par un lien, sinon connexion
+  // Premier écran d'un visiteur : la fiche du pro (lien ?pro=) ou la vitrine avec toutes les prestations
+  if (!onglet && !_accueilVu) {
+    _accueilVu = true;
+    let parrain = null; try { parrain = localStorage.getItem('mouss-parrain'); } catch (e) {}
+    if (_ficheLien) return ficheProPublique(_ficheLien);
+    if (!parrain) return vitrine();
+  }
+  // Sinon : inscription si on arrive par un lien, sinon connexion
   const ong = onglet || (_ficheLien || (function () { try { return localStorage.getItem('mouss-parrain'); } catch (e) { return null; } })() ? 'inscription' : 'connexion');
   _ecranConnexionBase(ong);
   if (ong === 'inscription') completerInscription();
@@ -154,36 +161,104 @@ document.addEventListener('click', e => {
 function vitrine() {
   menu(null);
   $('btnSortie').style.display = 'none';
-  const univ = typeof UNIVERS !== 'undefined' ? UNIVERS : {};
+  _accueilVu = true;
   afficher(`
     <div class="vitrine">
-      <div class="centre" style="padding-top:18px">
-        <h1>MOUSS</h1>
-        <p class="doux accroche">Le luxe d'un salon privé, chez vous.<br>Coiffure, ongles, cils, maquillage : toutes les textures, partout dans le monde.</p>
+      <div id="heroMouss" class="centre">
+        <div class="heroTexte">
+          <h1>MOUSS</h1>
+          <p class="accroche">Le luxe d'un salon privé, chez vous.<br>Coiffure, ongles, cils, maquillage : toutes les textures, partout dans le monde.</p>
+        </div>
       </div>
-      ${carteInstaller()}
       <div class="cta">
         <button class="btn" onclick="vitrineInscription('client')">Je suis cliente · Réserver</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Proposer mes prestations</button>
         <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
       </div>
-      <div class="sous">Nos univers</div>
-      ${Object.values(univ).map(u => `<div class="carte univers"><h3>${esc(u.nom)}</h3><p class="doux">${esc(u.texte)}</p></div>`).join('')}
       <div class="sous">Comment ça marche</div>
       <div class="etapes">
         <div class="etape"><b>1</b><p class="doux">Choisis ta prestation et ton pro près de chez toi : photos, avis et prix affichés.</p></div>
-        <div class="etape"><b>2</b><p class="doux">Réserve un créneau en quelques secondes. Le pro vient chez toi.</p></div>
-        <div class="etape"><b>3</b><p class="doux">Tu paies sur place, puis tu laisses ton avis.</p></div>
+        <div class="etape"><b>2</b><p class="doux">Réserve un créneau en quelques secondes, à domicile ou en salon.</p></div>
+        <div class="etape"><b>3</b><p class="doux">Tu paies sur place ou par carte, puis tu laisses ton avis.</p></div>
       </div>
+      <div class="sous">Nos prestations</div>
+      <p class="doux" style="font-size:.85rem;margin-bottom:8px">Découvre tout ce que tu peux réserver sur Mouss, avec les prix. Pas besoin de compte pour regarder.</p>
+      <input id="vitRech" type="search" placeholder="🔍 Box braids, ongles, barbe, maquillage…" oninput="vitrineFiltrer()" autocomplete="off">
+      <div id="vitUniv" style="display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none"></div>
+      <div id="vitListe"><p class="doux">Chargement des prestations…</p></div>
       <div id="vitrinePhotos"></div>
+      <div class="cta" style="margin-top:22px">
+        <button class="btn" onclick="vitrineInscription('client')">Créer mon compte gratuit · Réserver</button>
+        <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Rejoindre Mouss</button>
+      </div>
       <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>
     </div>`);
+  const poserHero = url => { const h = $('heroMouss'); if (h) { h.style.backgroundImage = `linear-gradient(180deg, rgba(10,10,10,.25) 0%, rgba(10,10,10,.55) 55%, #0b0b0b 100%), url('${url}')`; h.classList.add('avecPhoto'); } };
+  const essai = new Image();
+  essai.onload = () => poserHero('accueil.jpg');
+  essai.onerror = () => db.rpc('vitrine_photos').then(({ data }) => { if (data && data[0]) poserHero(data[0].url); }, () => {});
+  essai.src = 'accueil.jpg';
   db.rpc('vitrine_photos').then(({ data }) => {
     const z = $('vitrinePhotos');
     if (!z || !data || !data.length) return;
     z.innerHTML = `<div class="sous">Dernières réalisations</div><div class="miniGal">${data.map(p =>
       `<img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="${p.lien ? `ficheProPublique('${esc(p.lien)}')` : `voirPhoto('${esc(p.url)}')`}">`).join('')}</div>`;
   });
+  db.rpc('catalogue_public').then(({ data, error }) => {
+    _vitCatalogue = (!error && Array.isArray(data)) ? data : [];
+    vitrineFiltrer();
+  });
+}
+
+// ---------- Catalogue public des prestations (visible sans compte) ----------
+let _vitCatalogue = [], _vitUnivers = '', _accueilVu = false;
+function vitrineChoisirUnivers(u) { _vitUnivers = _vitUnivers === u ? '' : u; vitrineFiltrer(); }
+function vitrineFiltrer() {
+  const z = $('vitListe'); if (!z) return;
+  const univ = typeof UNIVERS !== 'undefined' ? UNIVERS : {};
+  const sans = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const q = sans(($('vitRech') || {}).value || '').trim();
+  const presents = Object.keys(univ).filter(u => _vitCatalogue.some(p => p.univers === u));
+  const zu = $('vitUniv');
+  if (zu) zu.innerHTML = [`<button class="puce ${_vitUnivers ? '' : 'on'}" style="flex:none" onclick="_vitUnivers='';vitrineFiltrer()">Tout</button>`]
+    .concat(presents.map(u => `<button class="puce ${_vitUnivers === u ? 'on' : ''}" style="flex:none" onclick="vitrineChoisirUnivers('${u}')">${esc(univ[u].nom)}</button>`)).join('');
+  if (!_vitCatalogue.length) { z.innerHTML = '<p class="doux">Les prestations arrivent bientôt.</p>'; return; }
+  const liste = _vitCatalogue.filter(p => (!_vitUnivers || p.univers === _vitUnivers) &&
+    (!q || sans(p.nom + ' ' + p.categorie + ' ' + ((univ[p.univers] || {}).nom || '')).includes(q)));
+  if (!liste.length) { z.innerHTML = '<p class="doux">Aucune prestation trouvée. Essaie un autre mot.</p>'; return; }
+  const duree = m => m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '') : m + ' min';
+  const pub = typeof PUBLICS !== 'undefined' ? PUBLICS : {};
+  let html = '', n = 0;
+  for (const u of presents) {
+    const duU = liste.filter(p => p.univers === u);
+    if (!duU.length) continue;
+    const parCat = {};
+    duU.forEach(p => { (parCat[p.categorie || 'Prestations'] = parCat[p.categorie || 'Prestations'] || []).push(p); });
+    html += `<div class="jour" style="margin-top:14px">${esc(univ[u].nom)}</div>`;
+    for (const [cat, ps] of Object.entries(parCat)) {
+      const ouvert = q || n < 2; n++;
+      html += `<details class="bloc" ${ouvert ? 'open' : ''}><summary>${esc(cat)} · ${ps.length}</summary><div class="contenu">${ps.map(p => `
+        <div class="carte" style="margin:8px 0;cursor:pointer" onclick="vitrineReserver(${Number(p.id)})">
+          <div style="display:flex;gap:12px;align-items:center">
+            ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;flex-shrink:0;border-radius:8px">` : ''}
+            <div style="flex:1;min-width:0"><h3 style="margin:0;font-size:1rem">${esc(p.nom)}</h3>
+              <p class="doux" style="font-size:.82rem">${pub[p.public] ? esc(pub[p.public]) + ' · ' : ''}${duree(Number(p.duree) || 60)} · <b class="prix">dès ${fmtPrix(convertir(p.des))}</b></p>
+              ${Number(p.nb_pros) > 0 ? `<p class="fourchette" style="font-size:.75rem;color:var(--vert)">✦ ${Number(p.nb_pros)} pro${Number(p.nb_pros) > 1 ? 's' : ''} sur Mouss</p>` : ''}
+            </div>
+            <span style="color:var(--or);font-size:1.3rem">›</span>
+          </div>
+        </div>`).join('')}</div></details>`;
+    }
+  }
+  z.innerHTML = html;
+}
+function vitrineReserver(id) {
+  const p = _vitCatalogue.find(x => Number(x.id) === Number(id)) || {};
+  ouvrirModale(`
+    <h3 style="margin:0 0 6px">${esc(p.nom || 'Cette prestation')}</h3>
+    <p class="doux" style="margin-bottom:12px">Crée ton compte gratuit en 1 minute pour voir les pros près de chez toi, leurs photos, leurs avis et leurs créneaux libres.</p>
+    <button class="btn" onclick="fermerModale(); vitrineInscription('client')">Créer mon compte · Réserver</button>
+    <button class="lien" onclick="fermerModale(); ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>`);
 }
 
 function vitrineInscription(role) {
@@ -209,7 +284,8 @@ function completerInscription() {
 
 // ---------- Fiche publique d'un pro (?pro=…) ----------
 async function ficheProPublique(lien, connecte) {
-  if (!connecte) { _ficheLien = lien; try { localStorage.setItem('mouss-fiche', lien); } catch (e) {} return ecranConnexion('inscription'); }
+  // Visiteur sans compte : il voit la fiche, et on la garde en mémoire pour après l'inscription
+  if (!connecte) { _ficheLien = lien; try { localStorage.setItem('mouss-fiche', lien); } catch (e) {} menu(null); if ($('btnSortie')) $('btnSortie').style.display = 'none'; }
   chargement();
   const { data: f, error } = await db.rpc('fiche_pro', { p_lien: lien });
   if (connecte) oublierFiche();
@@ -263,6 +339,10 @@ async function ficheProPublique(lien, connecte) {
     ${f.nb_avis ? `<p><span class="etoiles">${etoiles(f.note)}</span> <span class="doux">${String(f.note).replace('.', ',')} · ${f.nb_avis} avis</span></p>` : '<p class="doux" style="font-size:.85rem">Nouveau sur Mouss</p>'}
     ${f.bio ? `<p class="doux">${esc(f.bio)}</p>` : ''}
     <p class="doux" style="font-size:.85rem" id="fichePaie"></p>
+    <div class="actions" style="margin:10px 0">
+      ${connecte && etat.profil && etat.profil.id === f.id ? '' : `<button class="btn contour" onclick="ecrireAuPro('${esc(f.id)}', ${esc(JSON.stringify(f.nom || ''))}, ${esc(JSON.stringify(f.lien || f.id))})">💬 Écrire</button>`}
+      <button class="btn contour" onclick="voirDisponibilites('${esc(f.id)}', ${esc(JSON.stringify(f.nom || ''))})">📅 Disponibilités</button>
+    </div>
     ${connecte ? '' : `
       <button class="btn" onclick="vitrineInscription('client')">Réserver avec ${esc((f.nom || '').split(' ')[0] || 'ce pro')}</button>
       <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
@@ -1675,10 +1755,11 @@ const NOUVELLE_ADRESSE = 'https://moussbeauty.fr/';
 })();
 
 
-// ---------- Bouton retour : celui du téléphone (Android) + un bouton ‹ en haut de l'écran (iPhone, ordinateur…) ----------
+// ---------- Bouton retour : celui du téléphone + un bouton ‹ en haut de l'écran (tous les appareils) ----------
 function retourDansMouss() {
   if (document.getElementById('modaleMouss')) { fermerModale(); return true; }
   const vis = document.querySelector('.visionneuse'); if (vis) { vis.remove(); return true; }
+  if (visiteurHorsAccueil()) { vitrine(); return true; }
   const b = [...document.querySelectorAll('#vue button.lien')].find(x => x.textContent.trim().startsWith('←'));
   if (b) { b.click(); return true; }
   const nav = document.getElementById('nav'), boutons = [...document.querySelectorAll('#navIn button')];
@@ -1702,8 +1783,14 @@ document.addEventListener('click', e => {
   if (apres === 0) { _pileOnglets = []; return; }          // retour manuel à l'accueil : on repart à zéro
   _pileOnglets.push(avant); if (_pileOnglets.length > 30) _pileOnglets.shift();
 }, true);
+// Visiteur sans compte sur un autre écran que l'accueil (connexion, inscription, fiche d'un pro…)
+function visiteurHorsAccueil() {
+  const v = document.getElementById('vue');
+  return !!(typeof etat !== 'undefined' && !etat.session && typeof vitrine === 'function' && v && v.children.length && !v.querySelector('.vitrine') && !(typeof enRecuperation !== 'undefined' && enRecuperation));
+}
 function retourPossible() {
   if (document.getElementById('modaleMouss') || document.querySelector('.visionneuse')) return true;
+  if (visiteurHorsAccueil()) return true;
   if ([...document.querySelectorAll('#vue button.lien')].some(x => x.textContent.trim().startsWith('←'))) return true;
   const nav = document.getElementById('nav'), boutons = document.querySelectorAll('#navIn button');
   return !!(nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif'));
@@ -1716,7 +1803,6 @@ function retourPossible() {
   st.textContent = `.retourEcran{display:none!important}
 #btnRetourHaut{display:none;width:38px;height:38px;flex:0 0 38px;margin-right:12px;border:1px solid rgba(201,164,76,.55);border-radius:50%;background:transparent;color:var(--or);font-size:1.6rem;line-height:1;padding:0 0 3px;cursor:pointer;font-family:inherit}
 #btnRetourHaut.visible{display:inline-flex;align-items:center;justify-content:center}
-html.android #btnRetourHaut{display:none!important}
 header .marque{display:flex;align-items:center;min-width:0}
 @media (max-width:420px){
   #btnInstaller{font-size:0!important;padding:5px 8px!important}
@@ -1724,6 +1810,15 @@ header .marque{display:flex;align-items:center;min-width:0}
   #btnRetourHaut{width:32px;height:32px;flex-basis:32px;margin-right:8px;font-size:1.4rem}
   header .slogan{letter-spacing:.12em}
 }`;
+  st.textContent += `
+#heroMouss{position:relative;margin:-24px -20px 18px;min-height:330px;display:flex;align-items:flex-end;justify-content:center;padding:0 22px 26px;
+  background:radial-gradient(ellipse at 50% 0%, rgba(201,164,76,.32), transparent 62%), radial-gradient(ellipse at 15% 85%, rgba(201,164,76,.14), transparent 55%), #0b0b0b;
+  background-size:cover;background-position:center 30%;border-bottom:1px solid rgba(201,164,76,.35);overflow:hidden}
+#heroMouss:not(.avecPhoto)::before{content:'';position:absolute;inset:0;opacity:.5;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 330'%3E%3Cg fill='none' stroke='%23c9a44c' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M120 40c-40 40-30 110 10 170s30 100-10 120'/%3E%3Cpath d='M150 30c-35 50-20 120 20 175s25 95-15 125'/%3E%3Cpath d='M180 25c-30 55-10 125 30 180s20 90-20 125'/%3E%3Cpath d='M210 25c-25 60 0 130 40 180s15 85-25 125'/%3E%3Cpath d='M240 30c-20 60 10 130 50 175s10 85-30 125'/%3E%3Cpath d='M270 40c-15 60 20 125 55 165s5 85-35 125'/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat}
+#heroMouss .heroTexte{position:relative;z-index:1}
+#heroMouss h1{text-shadow:0 2px 18px rgba(0,0,0,.8)}
+#heroMouss .accroche{color:#f3ead6;text-shadow:0 1px 10px rgba(0,0,0,.9);margin-top:10px}
+@media (min-width:768px){#heroMouss{min-height:420px;margin:-32px -28px 18px}}`;
   document.head.appendChild(st);
   const haut = document.getElementById('btnRetourHaut');
   const majHaut = () => { if (haut) haut.classList.toggle('visible', retourPossible()); };
@@ -1872,3 +1967,146 @@ function guideInstallation() {
   addEventListener('appinstalled', () => { b.style.display = 'none'; });
   addEventListener('beforeinstallprompt', () => setTimeout(maj, 0));
 })();
+
+
+// ---------- Écrire à un pro avant de réserver + voir ses disponibilités ----------
+// Les numéros, e-mails et réseaux sociaux sont bloqués dans ces messages (vérifié par le serveur).
+let _disc = null, _canalDisc = null;
+async function ecrireAuPro(proId, nom, lien) {
+  if (!etat.session || !etat.profil) {
+    return ouvrirModale(`<h3 style="margin:0 0 6px">💬 Écrire à ${esc(nom || 'ce pro')}</h3>
+      <p class="doux" style="margin-bottom:12px">Crée ton compte gratuit en 1 minute pour lui écrire et réserver.</p>
+      <button class="btn" onclick="fermerModale(); vitrineInscription('client')">Créer mon compte</button>
+      <button class="lien" onclick="fermerModale(); ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>`);
+  }
+  const { data, error } = await db.rpc('ouvrir_discussion', { p_pro: proId });
+  if (error) return alert(traduire(error));
+  ouvrirDiscussion(data, { autre_id: proId, autre_nom: nom, autre_lien: lien, je_suis_pro: false });
+}
+
+async function ouvrirDiscussionAvec(autreId) {
+  const { data } = await db.rpc('mes_discussions');
+  const d = (data || []).find(x => x.autre_id === autreId);
+  if (d) return ouvrirDiscussion(d.id, d);
+  mesDiscussions();
+}
+
+async function ouvrirDiscussion(id, info) {
+  if (!_disc || _disc.id !== id) chargement();
+  _disc = Object.assign({ id }, info || (_disc && _disc.id === id ? _disc : {}));
+  const moi = etat.profil.id;
+  const { data: msgs, error } = await db.from('messages_directs').select('id, auteur_id, contenu, created_at').eq('discussion_id', id).order('created_at').limit(300);
+  if (error) return erreurEcran(error);
+  const d = _disc, nom = d.autre_nom || (d.je_suis_pro ? 'Cliente' : 'Pro');
+  const fil = (msgs || []).map(m => `
+    <div class="bulle ${m.auteur_id === moi ? 'moi' : 'lui'}">${esc(m.contenu).replace(/\n/g, '<br>')}
+      <span class="heure">${fmtHeure(m.created_at)} · ${new Date(m.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span></div>`).join('');
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="fermerDiscussion()">← Mes messages</button>
+    <div style="display:flex;gap:12px;align-items:center">
+      ${typeof avatarHtml === 'function' ? avatarHtml(d.autre_photo, nom) : ''}
+      <h2 style="margin:0">${esc(nom)}</h2>
+    </div>
+    ${d.je_suis_pro ? '' : `<div class="actions" style="margin:10px 0 0">
+      <button class="btn contour" onclick="voirDisponibilites('${esc(d.autre_id)}', ${esc(JSON.stringify(nom))})">📅 Disponibilités</button>
+      ${d.autre_lien ? `<button class="btn" onclick="fermerDiscussion(true); ficheProPublique('${esc(d.autre_lien)}', true)">Réserver</button>` : ''}
+    </div>`}
+    <p class="fourchette" style="margin-top:10px">🔒 Pour la sécurité de tous, les numéros, e-mails et réseaux sociaux ne passent pas. Le numéro du pro s'affiche après la réservation, 3 h avant le rendez-vous.</p>
+    <div class="fil" id="fil">${fil || `<p class="doux centre" style="padding:20px 0">${d.je_suis_pro ? 'Aucun message.' : 'Pose ta question : prestation, tarif, disponibilité…'}</p>`}</div>
+    <div class="envoi">
+      <textarea id="dTexte" rows="2" maxlength="2000" placeholder="Écris ton message…"></textarea>
+      <button class="btn" id="btnDisc" onclick="envoyerDiscussion()">➤</button>
+    </div>
+    <div class="msg" id="msgDisc"></div>`);
+  const f = $('fil'); if (f && f.lastElementChild) f.lastElementChild.scrollIntoView({ block: 'end' });
+  db.rpc('lire_discussion', { p_discussion: id }).then(() => {}, () => {});
+  if (!_canalDisc || _canalDisc.topic !== 'realtime:disc-' + id) {
+    if (_canalDisc) db.removeChannel(_canalDisc);
+    _canalDisc = db.channel('disc-' + id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages_directs', filter: 'discussion_id=eq.' + id },
+        () => { if (_disc && _disc.id === id && $('dTexte')) ouvrirDiscussion(id); })
+      .subscribe();
+  }
+}
+function fermerDiscussion(sansListe) {
+  if (_canalDisc) { db.removeChannel(_canalDisc); _canalDisc = null; }
+  _disc = null;
+  if (!sansListe) mesDiscussions();
+}
+
+async function envoyerDiscussion() {
+  const t = $('dTexte').value.trim();
+  if (!t || !_disc) return;
+  const b = $('btnDisc');
+  occupe(b, true);
+  const { data, error } = await db.rpc('envoyer_message_direct', { p_discussion: _disc.id, p_texte: t });
+  occupe(b, false);
+  if (error) return message('msgDisc', traduire(error));
+  if (data && data.erreur) return message('msgDisc', data.erreur);
+  ouvrirDiscussion(_disc.id);
+}
+
+async function mesDiscussions() {
+  if (_canalDisc) { db.removeChannel(_canalDisc); _canalDisc = null; }
+  _disc = null;
+  activerMenu(null);
+  chargement();
+  const { data, error } = await db.rpc('mes_discussions');
+  if (error) return erreurEcran(error);
+  window._discs = data || [];
+  const estPro = etat.profil && etat.profil.role === 'pro';
+  afficher(`
+    <h2>💬 Mes messages</h2>
+    <p class="doux" style="font-size:.85rem;margin-bottom:10px">${estPro ? 'Les questions des clientes avant leur réservation.' : 'Tes échanges avec les pros avant de réserver.'} Les messages d'un rendez-vous sont dans le rendez-vous.</p>
+    ${window._discs.length ? window._discs.map((d, i) => `
+      <div class="carte" style="cursor:pointer;display:flex;gap:12px;align-items:center" onclick="ouvrirDiscussion(window._discs[${i}].id, window._discs[${i}])">
+        ${typeof avatarHtml === 'function' ? avatarHtml(d.autre_photo, d.autre_nom) : ''}
+        <div style="flex:1;min-width:0"><h3 style="margin:0">${esc(d.autre_nom || '—')}</h3>
+          <p class="doux" style="font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.dernier || '')}</p></div>
+        ${Number(d.non_lus) ? `<span class="badge" style="background:var(--rouge);border-color:var(--rouge);color:#fff">${Number(d.non_lus)}</span>` : ''}
+      </div>`).join('') : `<p class="doux">Aucun message pour le moment.${estPro ? '' : ' Ouvre la fiche d\'un pro et touche « 💬 Écrire ».'}</p>`}`);
+}
+
+// Disponibilités des 14 prochains jours (plages libres, jamais le détail des rendez-vous)
+async function voirDisponibilites(proId, nom) {
+  ouvrirModale('<p class="doux">Recherche des disponibilités…</p>');
+  const { data, error } = await db.rpc('disponibilites_pro', { p_pro: proId, p_jours: 14 });
+  if (!document.getElementById('modaleMouss')) return;
+  if (error) return ouvrirModale(`<p class="msg err">${esc(traduire(error))}</p>`);
+  const jours = data || [];
+  const ligne = j => {
+    const date = new Date(j.jour + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+    const det = j.statut === 'absent' ? '<span class="doux">En congé</span>'
+      : j.statut === 'complet' ? '<span style="color:var(--rouge)">Complet</span>'
+      : (j.plages || []).map(p => `<span style="color:var(--vert)">${esc(p[0])}–${esc(p[1])}</span>`).join(' · ');
+    return `<div class="ligne" style="align-items:flex-start"><span class="nom" style="text-transform:capitalize;flex:0 0 92px"><b>${esc(date)}</b></span><span style="flex:1;font-size:.88rem">${det}</span></div>`;
+  };
+  ouvrirModale(`
+    <h3 style="margin:0 0 4px">📅 Disponibilités de ${esc(nom || 'ce pro')}</h3>
+    <p class="fourchette" style="margin-bottom:10px">Les 14 prochains jours. L'heure exacte se choisit au moment de réserver, selon la durée de la prestation.</p>
+    ${jours.length ? jours.map(ligne).join('') : '<p class="doux">Pas encore d\'horaires renseignés. Écris-lui pour lui demander.</p>'}
+    <button class="btn" style="margin-top:12px" onclick="fermerModale(); const z=document.querySelector('#vue .sous'); if (z) z.scrollIntoView({behavior:'smooth'})">Choisir une prestation</button>`);
+}
+
+// Notifications : « 💬 » ouvre la discussion, et un accès « Mes messages » en haut des notifications
+if (typeof ICONES_NOTIF !== 'undefined') ICONES_NOTIF.discussion = '💬';
+if (typeof allerNotif === 'function') {
+  const _allerNotifBase = allerNotif;
+  allerNotif = function (n) {
+    if (n && n.type === 'discussion') { activerMenu(null); return n.cible_id ? ouvrirDiscussionAvec(n.cible_id) : mesDiscussions(); }
+    return _allerNotifBase(n);
+  };
+}
+if (typeof ecranNotifs === 'function') {
+  const _ecranNotifsBase = ecranNotifs;
+  ecranNotifs = async function () {
+    await _ecranNotifsBase();
+    const h = document.querySelector('#vue h2');
+    if (!h) return;
+    h.insertAdjacentHTML('afterend', `<button class="btn contour" id="btnMesMsg" onclick="mesDiscussions()">💬 Mes messages</button>`);
+    const { data } = await db.rpc('mes_discussions');
+    const n = (data || []).reduce((s, d) => s + Number(d.non_lus || 0), 0);
+    const b = $('btnMesMsg'); if (b && n) b.textContent = `💬 Mes messages (${n} non lu${n > 1 ? 's' : ''})`;
+  };
+  const bc = document.getElementById('btnCloche'); if (bc) bc.onclick = ecranNotifs;
+}
