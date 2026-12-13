@@ -232,14 +232,22 @@ function afficherJourPlanning(cle) {
 
 // Bloquer un créneau (rendez-vous perso, pause déjeuner…) : il n'est plus proposé aux clientes
 function proBloquerCreneau() {
-  const j = _jourPlanning || aujourdhui();
+  let j = _jourPlanning || aujourdhui();
+  if (j < aujourdhui()) j = aujourdhui();
+  // Heures proposées : 12:00–13:00, ou l'heure pleine suivante si c'est aujourd'hui et que midi est passé
+  let de = '12:00', a = '13:00';
+  if (j === aujourdhui()) {
+    const h = Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false })) + 1;
+    if (h >= 12 && h <= 22) { de = String(h).padStart(2, '0') + ':00'; a = String(Math.min(h + 1, 23)).padStart(2, '0') + ':00'; }
+    else if (h > 22) { j = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }); }
+  }
   const html = `
     <h2>🔒 Bloquer un créneau</h2>
     <p class="doux">Ce créneau ne sera plus proposé aux clientes.</p>
     <label>Date</label><input type="date" id="blJour" value="${j}" min="${aujourdhui()}">
     <div style="display:flex;gap:10px">
-      <div style="flex:1"><label>De</label><input type="time" id="blDe" value="12:00" step="900"></div>
-      <div style="flex:1"><label>À</label><input type="time" id="blA" value="13:00" step="900"></div>
+      <div style="flex:1"><label>De</label><input type="time" id="blDe" value="${de}" step="900"></div>
+      <div style="flex:1"><label>À</label><input type="time" id="blA" value="${a}" step="900"></div>
     </div>
     ${equipeActive().length ? `<label>Pour qui ?</label><select id="blCoif">
       <option value="">👥 Tout le salon</option>
@@ -267,6 +275,7 @@ function listeBlocages() {
 async function proEnregistrerBlocage() {
   const j = $('blJour').value, de = $('blDe').value, a = $('blA').value;
   if (!j || !de || !a || a <= de) return message('msgBl', 'Indique une date et une heure de fin après l\'heure de début.');
+  if (new Date(parisISO(j, a)).getTime() <= Date.now()) return message('msgBl', 'Ce créneau est déjà passé : choisis une date ou une heure à venir.');
   const { error } = await db.from('creneaux_bloques').insert({
     pro_id: etat.profil.id, debut: parisISO(j, de), fin: parisISO(j, a), motif: $('blMotif').value.trim() || null,
     ...($('blClient') && $('blClient').value.trim() ? { client_nom: $('blClient').value.trim() } : {}),
@@ -274,7 +283,9 @@ async function proEnregistrerBlocage() {
   if (error) return message('msgBl', traduire(error));
   if (typeof fermerModale === 'function') fermerModale();
   _jourPlanning = j;
-  proPlanning();
+  await proPlanning();
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = '🔒 Créneau bloqué ✓';
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2500);
 }
 async function proDebloquer(id, depuisFenetre) {
   if (!confirm('Débloquer ce créneau ? Il sera de nouveau proposé aux clientes.')) return;
