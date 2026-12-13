@@ -171,7 +171,8 @@ function vitrine() {
       </div>
       <div class="cta">
         <button class="btn" onclick="reservationExpress()">⚡ Réservation express</button>
-        <p class="fourchette centre" style="margin:-4px 0 6px">Sans mot de passe : ton prénom, ton e-mail, un code, et c'est parti.</p>
+        <p class="fourchette centre" style="margin:-4px 0 6px">Sans mot de passe : ton prénom, ton e-mail, un code, et c'est parti.<br>
+          <button class="lien" style="margin:2px 0 0;font-size:.8rem" onclick="vitrineInscription('client')">Ou crée ton compte cliente avec mot de passe</button></p>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Proposer mes prestations</button>
         <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
       </div>
@@ -2100,6 +2101,10 @@ async function expressEnvoyerCode(e) {
   if (error) return message('msgEx', /rate|seconds|security/i.test(error.message || '') ? 'Patiente une minute avant de redemander un code.' : traduire(error));
   _express.email = email;
   try { localStorage.setItem('mouss-express', JSON.stringify({ pro: _express.pro, prestation: _express.prestation, le: Date.now() })); } catch (x) {}
+  ouvrirCode(email);
+}
+function ouvrirCode(email) {
+  _express.email = email;
   ouvrirModale(`
     <h3 style="margin:0 0 4px">📩 Ton code</h3>
     <p class="doux" style="font-size:.88rem">Un code vient d'être envoyé à <b>${esc(email)}</b>. Regarde aussi dans les spams.</p>
@@ -2112,6 +2117,7 @@ async function expressEnvoyerCode(e) {
     <p class="fourchette centre">Pas reçu ? <button class="lien" style="margin:0" id="btnRenvoi" onclick="expressRenvoyer()" disabled>Renvoyer le code (60 s)</button></p>`);
   let n = 60; const t = setInterval(() => { const r = $('btnRenvoi'); if (!r) return clearInterval(t); n--; if (n <= 0) { clearInterval(t); r.disabled = false; r.textContent = 'Renvoyer le code'; } else r.textContent = `Renvoyer le code (${n} s)`; }, 1000);
 }
+
 async function expressRenvoyer() {
   const { error } = await db.auth.signInWithOtp({ email: _express.email, options: { shouldCreateUser: true } });
   message('msgExCode', error ? traduire(error) : 'Nouveau code envoyé ✓', !error);
@@ -2137,5 +2143,78 @@ if (typeof cliReserver === 'function') {
       if (x.pro && x.prestation && typeof cliReserverChez === 'function') return cliReserverChez(x.pro, x.prestation);
     } else if (x) effacerExpress();
     return _cliReserverBase.apply(this, arguments);
+  };
+}
+
+// ---------- Se reconnecter sans mot de passe : un code reçu par e-mail ----------
+function connexionCode() {
+  _express = {};
+  ouvrirModale(`
+    <h3 style="margin:0 0 4px">📩 Connexion avec un code</h3>
+    <p class="doux" style="font-size:.88rem">Pas de mot de passe ? Entre ton e-mail : tu reçois un code pour te connecter.</p>
+    <form onsubmit="connexionEnvoyerCode(event)">
+      <label>E-mail</label><input id="ccEmail" type="email" autocomplete="email" required value="${esc(($('email') || {}).value || '')}">
+      <button class="btn" id="btnCc">Recevoir mon code</button>
+      <div class="msg" id="msgCc"></div>
+    </form>`);
+}
+async function connexionEnvoyerCode(e) {
+  if (e) e.preventDefault();
+  const email = $('ccEmail').value.trim().toLowerCase();
+  const b = $('btnCc'); occupe(b, true, 'Envoi du code…');
+  const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  occupe(b, false, 'Recevoir mon code');
+  if (error && /not found|signups not allowed|otp_disabled/i.test(error.message || '')) return message('msgCc', 'Aucun compte avec cet e-mail. Utilise la ⚡ réservation express pour en créer un.');
+  if (error) return message('msgCc', /rate|seconds|security/i.test(error.message || '') ? 'Patiente une minute avant de redemander un code.' : traduire(error));
+  ouvrirCode(email);
+}
+// Bouton sur l'écran de connexion
+if (typeof ecranConnexion === 'function') {
+  const _ecranConnexionAvecCode = ecranConnexion;
+  ecranConnexion = function (onglet) {
+    const r = _ecranConnexionAvecCode.apply(this, arguments);
+    const f = document.querySelector('#vue form[onsubmit^="seConnecter"]');
+    if (f && !$('btnCode')) f.insertAdjacentHTML('afterend', `<button class="btn contour" id="btnCode" style="margin-top:4px" onclick="connexionCode()">📩 Me connecter avec un code (sans mot de passe)</button>`);
+    return r;
+  };
+}
+
+// ---------- Profil : choisir ou changer son mot de passe ----------
+function choisirMotDePasse() {
+  ouvrirModale(`
+    <h3 style="margin:0 0 4px">🔑 Mon mot de passe</h3>
+    <p class="doux" style="font-size:.88rem">Choisis un mot de passe pour te connecter aussi avec ton e-mail et ton mot de passe.</p>
+    <form onsubmit="enregistrerMotDePasse(event)">
+      <label>Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="mdpN1" autocomplete="new-password" minlength="8" required>
+      <label>Confirme le mot de passe</label><input type="password" id="mdpN2" autocomplete="new-password" minlength="8" required>
+      <button class="btn" id="btnMdpN">Enregistrer</button>
+      <div class="msg" id="msgMdpN"></div>
+    </form>`);
+}
+async function enregistrerMotDePasse(e) {
+  if (e) e.preventDefault();
+  const a = $('mdpN1').value, b2 = $('mdpN2').value;
+  if (a.length < 8) return message('msgMdpN', '8 caractères minimum.');
+  if (a !== b2) return message('msgMdpN', 'Les deux mots de passe ne sont pas identiques.');
+  const b = $('btnMdpN'); occupe(b, true, 'Enregistrement…');
+  const { error } = await db.auth.updateUser({ password: a, data: { express: null } });
+  occupe(b, false, 'Enregistrer');
+  if (error) return message('msgMdpN', /reauth|recent/i.test(error.message || '') ? 'Par sécurité, déconnecte-toi puis reconnecte-toi avec un code, et recommence.' : traduire(error));
+  message('msgMdpN', 'Mot de passe enregistré ✓', true);
+  setTimeout(fermerModale, 1200);
+}
+if (typeof ecranProfil === 'function') {
+  const _ecranProfilBase = ecranProfil;
+  ecranProfil = async function () {
+    const r = await _ecranProfilBase.apply(this, arguments);
+    const v = $('vue');
+    if (v && !$('carteMdp') && etat.session) {
+      const express = etat.session.user && etat.session.user.user_metadata && etat.session.user.user_metadata.express;
+      v.insertAdjacentHTML('beforeend', `<div class="carte" id="carteMdp" style="margin-top:14px">
+        <h3>🔑 Mot de passe</h3>
+        <p class="doux" style="font-size:.85rem">${express ? 'Ton compte a été créé avec la réservation express. Choisis un mot de passe si tu veux aussi te connecter avec.' : 'Change ton mot de passe quand tu veux.'} Sinon, tu peux toujours te connecter avec un code reçu par e-mail.</p>
+        <button class="btn contour" onclick="choisirMotDePasse()">${express ? 'Choisir mon mot de passe' : 'Changer mon mot de passe'}</button></div>`);
+    }
+    return r;
   };
 }
