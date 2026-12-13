@@ -1,1 +1,1 @@
-{"version": "mouss-v57", "publiee_le": "2026-12-13", "delai_jours": 30, "notes": "Conditions générales de nouveau accessibles, créneaux bloqués avec le nom de la cliente et bouton Débloquer, accueil plus simple."}
+{"version": "mouss-v58", "publiee_le": "2026-12-13", "delai_jours": 30, "notes": "Bloquer un créneau : heures à venir proposées, message si le créneau est déjà passé, confirmation « Créneau bloqué »."}
