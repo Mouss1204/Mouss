@@ -216,8 +216,21 @@ function galerieHtml(photos, suppression) {
 function voirPhoto(url) {
   const d = document.createElement('div');
   d.className = 'visionneuse';
-  d.innerHTML = `<img src="${esc(url)}" alt=""><button aria-label="Fermer">✕</button>`;
+  // Photo d'un autre compte : on peut la signaler (2 signalements = photo cachée et vérifiée par l'équipe)
+  const moi = etat && etat.profil ? etat.profil.id : null;
+  const autre = moi && !String(url).includes('/photos/' + moi + '/');
+  d.innerHTML = `<img src="${esc(url)}" alt=""><button aria-label="Fermer">✕</button>`
+    + (autre ? `<button class="signalerPhoto" style="position:absolute;left:50%;bottom:22px;transform:translateX(-50%);top:auto;right:auto;width:auto;height:auto;padding:8px 16px;border-radius:20px;font-size:.85rem">⚑ Signaler cette photo</button>` : '');
   d.onclick = () => d.remove();
+  const b = d.querySelector('.signalerPhoto');
+  if (b) b.onclick = async (e) => {
+    e.stopPropagation();
+    if (!confirm('Signaler cette photo à l\'équipe Mouss (nudité, violence, contenu choquant ou sans rapport) ?')) return;
+    const { data, error } = await db.rpc('signaler_photo', { p_url: url });
+    if (error) return alert(traduire(error));
+    alert(data === 'cachee' ? 'Merci ✓ La photo est cachée en attendant la vérification de l\'équipe.' : 'Merci ✓ L\'équipe Mouss va vérifier cette photo.');
+    d.remove();
+  };
   document.body.appendChild(d);
 }
 
@@ -252,7 +265,7 @@ async function proPhotos() {
 
     <div class="jour">Mes réalisations (${data.length}/${PHOTOS_MAX})</div>
     <p class="doux" style="font-size:.85rem">Montre tes plus belles coiffures, poses d'ongles ou de cils. Uniquement ton propre travail, avec l'accord de tes clientes si leur visage se voit.</p>
-    <p class="doux" style="font-size:.75rem">Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi, puis vérifiées par l'équipe Mouss avant d'être visibles (nudité et contenus choquants interdits).</p>
+    <p class="doux" style="font-size:.75rem">Tes photos sont allégées automatiquement sur ton téléphone avant l'envoi, puis analysées : une photo sans problème est publiée tout de suite, une photo douteuse est vérifiée par l'équipe Mouss (nudité et contenus choquants interdits).</p>
     ${data.length < PHOTOS_MAX ? `
       <label class="boutonFichier">＋ Ajouter des photos (${PHOTOS_MAX - data.length} restantes)
         <input type="file" accept="image/*" multiple onchange="proAjouterPhotos(this, ${PHOTOS_MAX - data.length})">
@@ -269,13 +282,17 @@ async function proChangerAvatar(input) {
   message('msgAvatar', 'Envoi de la photo…', true);
   try {
     const ancienneAttente = cheminDepuisUrl(etat.profil.photo_attente);
-    const { url } = await envoyerPhoto(f, 300, 'profil', false);
-    const { data, error } = await db.from('profiles').update({ photo_attente: url }).eq('id', etat.profil.id).select().single();
+    const ancienne = cheminDepuisUrl(etat.profil.photo_url);
+    const { url, score_nsfw } = await envoyerPhoto(f, 300, 'profil', false);
+    // Photo saine (analysée sur le téléphone) : publiée tout de suite. Sinon : vérifiée par l'équipe.
+    const { data, error } = await db.from('profiles').update({ photo_attente: url, photo_attente_score: score_nsfw }).eq('id', etat.profil.id).select().single();
     if (error) throw error;
     etat.profil = data;
-    if (ancienneAttente) db.storage.from('photos').remove([ancienneAttente]);
+    const publiee = data.photo_url === url;
+    const aSupprimer = [ancienneAttente, publiee ? ancienne : null].filter(Boolean);
+    if (aSupprimer.length) db.storage.from('photos').remove(aSupprimer);
     await proPhotos();
-    message('msgAvatar', 'Photo envoyée ✓ Elle sera visible après validation par l\'équipe Mouss.', true);
+    message('msgAvatar', publiee ? 'Photo publiée ✓' : 'Photo envoyée ✓ Elle sera visible après une vérification rapide par l\'équipe Mouss.', true);
   } catch (e) {
     message('msgAvatar', traduire(e));
   }
@@ -297,13 +314,14 @@ async function proAjouterPhotos(input, restantes) {
   // On copie tout de suite toutes les photos choisies (avant qu'Android ne les rende illisibles)
   message('msgGal', fichiers.length > 1 ? `Préparation de ${fichiers.length} photos…` : 'Préparation de la photo…', true);
   await Promise.all(fichiers.map(f => copierFichier(f).then(c => { f._copie = c; }).catch(() => {})));
-  let n = 0;
+  let n = 0, enAttente = 0;
   for (const f of fichiers) {
     message('msgGal', `Envoi de la photo ${n + 1} sur ${fichiers.length}…`, true);
     try {
       const ph = await envoyerPhoto(f, 1000, 'galerie', true);
-      const { error } = await db.from('galerie').insert({ pro_id: etat.profil.id, ...ph });
+      const { data: ligne, error } = await db.from('galerie').insert({ pro_id: etat.profil.id, ...ph }).select('statut').single();
       if (error) { db.storage.from('photos').remove(cheminsDe(ph)); throw error; }
+      if (ligne && ligne.statut !== 'valide') enAttente++;
       n++;
     } catch (e) {
       message('msgGal', traduire(e));
@@ -311,7 +329,10 @@ async function proAjouterPhotos(input, restantes) {
       return;
     }
   }
-  proPhotos();
+  await proPhotos();
+  message('msgGal', enAttente
+    ? `${n - enAttente ? (n - enAttente) + ' photo(s) publiée(s) ✓ · ' : ''}${enAttente} photo(s) en vérification rapide par l'équipe Mouss.`
+    : (n > 1 ? `${n} photos publiées ✓` : 'Photo publiée ✓'), true);
 }
 
 async function proSupprimerPhoto(id) {
@@ -416,4 +437,54 @@ async function admSupprimerPhoto(id) {
   if (error) return message('msgPh', traduire(error));
   if (cheminsDe(ph).length) db.storage.from('photos').remove(cheminsDe(ph));
   admPhotos();
+}
+
+
+// ---------- Une photo sur chaque prestation : le pro choisit parmi ses photos ou en prend une nouvelle ----------
+async function proPhotoPrestation(id, nom) {
+  const moi = etat.profil.id;
+  ouvrirModale('<p class="doux">Chargement…</p>');
+  const [gal, pp] = await Promise.all([
+    db.from('galerie').select('url, url_mini, statut').eq('pro_id', moi).order('created_at', { ascending: false }),
+    db.from('pro_prestations').select('photo_url').eq('pro_id', moi).eq('prestation_id', id).maybeSingle()
+  ]);
+  const photos = gal.data || [], actuelle = pp.data && pp.data.photo_url;
+  window._photoPresta = { id, nom };
+  ouvrirModale(`
+    <h3 style="margin:0 0 4px">📷 Photo de la prestation</h3>
+    <p class="doux" style="font-size:.85rem;margin-bottom:10px"><b>${esc(nom || '')}</b> · Les clientes la voient sur ta carte, à côté du prix.</p>
+    <label class="boutonFichier">📷 Prendre ou choisir une nouvelle photo
+      <input type="file" accept="image/*" style="display:none" onchange="proEnvoyerPhotoPrestation(this)"></label>
+    ${photos.length ? `<p class="fourchette" style="margin:12px 0 6px">Ou choisis une de tes photos :</p>
+    <div class="miniGal">${photos.map(g => `
+      <label style="position:relative;cursor:pointer"><input type="radio" name="ppPhoto" value="${esc(g.url)}" ${actuelle === g.url ? 'checked' : ''} style="position:absolute;top:6px;left:6px;z-index:1;width:auto">
+        <img src="${esc(g.url_mini || g.url)}" alt="">${g.statut !== 'valide' ? '<span class="fourchette" style="position:absolute;bottom:2px;left:2px;right:2px;background:rgba(0,0,0,.7);font-size:.6rem;text-align:center">en vérification</span>' : ''}</label>`).join('')}</div>` : ''}
+    <label class="optFourn"><input type="radio" name="ppPhoto" value="" ${actuelle ? '' : 'checked'}> Sans photo</label>
+    <button class="btn" onclick="proChoisirPhotoPrestation()">Enregistrer</button>
+    <div class="msg" id="msgPP"></div>`);
+}
+
+async function proChoisirPhotoPrestation(url, texte) {
+  const p = window._photoPresta || {};
+  if (url === undefined) url = (document.querySelector('input[name="ppPhoto"]:checked') || {}).value || '';
+  const { error } = await db.rpc('photo_prestation', { p_prestation: p.id, p_url: url || null });
+  if (error) return message('msgPP', traduire(error));
+  const ap = document.getElementById('ppMini-' + p.id);
+  if (ap) ap.innerHTML = url ? `<img src="${esc(url)}" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:6px;vertical-align:middle">` : '📷';
+  message('msgPP', texte || (url ? 'Photo enregistrée ✓' : 'Photo retirée ✓'), true);
+  setTimeout(fermerModale, texte ? 2800 : 900);
+}
+
+async function proEnvoyerPhotoPrestation(input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  message('msgPP', 'Envoi de la photo…', true);
+  try {
+    try { f._copie = await copierFichier(f); } catch (e) {}
+    const ph = await envoyerPhoto(f, 1000, 'galerie', true);
+    const { data: ligne, error } = await db.from('galerie').insert({ pro_id: etat.profil.id, ...ph }).select('statut').single();
+    if (error) { db.storage.from('photos').remove(cheminsDe(ph)); throw error; }
+    await proChoisirPhotoPrestation(ph.url, ligne && ligne.statut !== 'valide'
+      ? 'Photo enregistrée ✓ Elle sera visible après une vérification rapide par l\'équipe Mouss.' : null);
+  } catch (e) { message('msgPP', traduire(e)); }
 }
