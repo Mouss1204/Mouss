@@ -914,6 +914,7 @@ async function chargerCreations() {
       <div class="actions">
         <button class="btn contour" onclick="proCreation(${c.id})">Modifier</button>
         <button class="btn contour" onclick="proOptions(${c.id})">Options</button>
+        <button class="btn contour" onclick="proPhotoPrestation(${c.id}, ${esc(JSON.stringify(c.nom))})">📷 Photo</button>
         <button class="btn contour" style="border-color:var(--rouge);color:var(--rouge)" onclick="proSupprimerCreation(${c.id})">Retirer</button>
       </div>
     </div>`).join('') : '<p class="doux">Aucune création pour le moment.</p>';
@@ -1680,10 +1681,27 @@ function retourDansMouss() {
   const vis = document.querySelector('.visionneuse'); if (vis) { vis.remove(); return true; }
   const b = [...document.querySelectorAll('#vue button.lien')].find(x => x.textContent.trim().startsWith('←'));
   if (b) { b.click(); return true; }
-  const nav = document.getElementById('nav'), boutons = document.querySelectorAll('#navIn button');
-  if (nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif')) { boutons[0].click(); return true; }
+  const nav = document.getElementById('nav'), boutons = [...document.querySelectorAll('#navIn button')];
+  if (nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif')) {
+    // Revient à l'onglet visité juste avant (page par page), sinon à l'accueil
+    const actuel = boutons.findIndex(x => x.classList.contains('actif'));
+    let cible = 0;
+    while (window._pileOnglets && _pileOnglets.length) { const i = _pileOnglets.pop(); if (i !== actuel && boutons[i]) { cible = i; break; } }
+    window._retourOnglet = true; boutons[cible].click(); window._retourOnglet = false;
+    return true;
+  }
   return false;
 }
+window._pileOnglets = [];
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#navIn button');
+  if (!b || window._retourOnglet) return;
+  const boutons = [...document.querySelectorAll('#navIn button')];
+  const avant = boutons.findIndex(x => x.classList.contains('actif')), apres = boutons.indexOf(b);
+  if (avant < 0 || avant === apres) return;
+  if (apres === 0) { _pileOnglets = []; return; }          // retour manuel à l'accueil : on repart à zéro
+  _pileOnglets.push(avant); if (_pileOnglets.length > 30) _pileOnglets.shift();
+}, true);
 function retourPossible() {
   if (document.getElementById('modaleMouss') || document.querySelector('.visionneuse')) return true;
   if ([...document.querySelectorAll('#vue button.lien')].some(x => x.textContent.trim().startsWith('←'))) return true;
@@ -1699,7 +1717,13 @@ function retourPossible() {
 #btnRetourHaut{display:none;width:38px;height:38px;flex:0 0 38px;margin-right:12px;border:1px solid rgba(201,164,76,.55);border-radius:50%;background:transparent;color:var(--or);font-size:1.6rem;line-height:1;padding:0 0 3px;cursor:pointer;font-family:inherit}
 #btnRetourHaut.visible{display:inline-flex;align-items:center;justify-content:center}
 html.android #btnRetourHaut{display:none!important}
-header .marque{display:flex;align-items:center}`;
+header .marque{display:flex;align-items:center;min-width:0}
+@media (max-width:420px){
+  #btnInstaller{font-size:0!important;padding:5px 8px!important}
+  #btnInstaller::before{content:'📲';font-size:1rem}
+  #btnRetourHaut{width:32px;height:32px;flex-basis:32px;margin-right:8px;font-size:1.4rem}
+  header .slogan{letter-spacing:.12em}
+}`;
   document.head.appendChild(st);
   const haut = document.getElementById('btnRetourHaut');
   const majHaut = () => { if (haut) haut.classList.toggle('visible', retourPossible()); };
@@ -1718,21 +1742,36 @@ header .marque{display:flex;align-items:center}`;
   }
   marquer();
 
-  // Bouton retour du téléphone : il fait « retour » dans Mouss au lieu de quitter
+  // Bouton retour du téléphone : il fait « retour » dans Mouss au lieu de quitter.
+  // Brave/Chrome ignorent les « marches » d'historique créées sans toucher l'écran :
+  // on en crée donc une à CHAQUE toucher (jamais pendant un retour), et on garde le compte.
   if (!window.history || !history.pushState) return;
-  let arme = false;
-  function armer() { if (arme) return; try { history.pushState({ mouss: 1 }, ''); arme = true; } catch (e) {} }
-  addEventListener('popstate', () => {
-    arme = false;
-    if (retourDansMouss()) { armer(); return; }
-    // Écran d'accueil : un 2e appui sur retour ferme Mouss
+  const MAX = 40;
+  let pile = 0, vidage = false, dernierToast = 0;
+  function empiler() {
+    if (pile >= MAX) return;
+    try {
+      history.pushState({ mouss: Date.now() }, ''); pile++;
+      // une marche de sécurité en plus : à l'accueil, le retour affiche d'abord « Appuie encore… »
+      if (pile === 1) { history.pushState({ mouss: Date.now() + 1 }, ''); pile++; }
+    } catch (e) {}
+  }
+  function toastQuitter() {
+    dernierToast = Date.now();
     const t = document.createElement('div');
     t.className = 'toast'; t.textContent = 'Appuie encore sur retour pour quitter Mouss';
     document.body.appendChild(t); setTimeout(() => t.remove(), 2500);
+  }
+  addEventListener('popstate', () => {
+    if (vidage) { vidage = false; pile = 0; toastQuitter(); setTimeout(majHaut, 50); return; }
+    if (pile > 0) pile--;
+    if (retourDansMouss()) { setTimeout(majHaut, 50); return; }
+    // Écran d'accueil : on vide les marches restantes, puis un 2e appui ferme Mouss
+    if (pile > 0) { vidage = true; history.go(-pile); return; }
+    toastQuitter();
   });
-  // Armé au premier toucher (le navigateur l'exige), puis réarmé après chaque retour
-  addEventListener('pointerdown', armer, true);
-  addEventListener('keydown', armer, true);
+  addEventListener('pointerdown', empiler, true);
+  addEventListener('keydown', e => { if (e.key !== 'Escape' && e.key !== 'Backspace') empiler(); }, true);
 })();
 
 
