@@ -8,7 +8,7 @@ const CONFIG = {
   // Identité
   nom: "MOUSS",
   slogan: "Beauté du Monde",
-  contactEmail: "mouss.beaute@gmail.com",
+  contactEmail: "contact@moussbeauty.fr",
 
   // Réglages
   fuseau: "Europe/Paris",
