@@ -120,7 +120,9 @@ async function proPlanning() {
       + attente.map(carteRdvPro).join('');
   }
   // 2) Agenda jour par jour
-  html += `<div class="jour">📅 Mon agenda</div>
+  html += `<div class="jour" style="display:flex;justify-content:space-between;align-items:center;gap:8px">📅 Mon agenda
+      <button class="lien" id="btnMois" style="margin:0;font-size:.8rem;letter-spacing:0;text-transform:none" onclick="basculerMois()">${_moisOuvert ? '✕ Fermer le calendrier' : '📆 Calendrier du mois'}</button></div>
+    <div id="calMois"></div>
     <div id="bandeJours" class="bandeJours"></div>
     <div id="vueJour"></div>
     <div class="actions" style="margin-bottom:6px">
@@ -144,6 +146,7 @@ async function proPlanning() {
 
 let _planning = { rdv: [], bloques: [], equipe: [] };
 let _jourPlanning = null;
+let _moisOuvert = (function () { try { return localStorage.getItem('mouss-calendrier') !== 'ferme'; } catch (e) { return true; } })(), _moisAffiche = null; // calendrier du mois (1 → 31)
 let _filtreCoif = null; // planning d'une seule coiffeuse (null = tout le salon)
 function equipeActive() { return (_planning.equipe || []).filter(c => c.actif); }
 function coifDe(id) { return (_planning.equipe || []).find(c => c.id === id) || null; }
@@ -164,9 +167,10 @@ function afficherJourPlanning(cle) {
   const debut = [auj].concat(cles).sort()[0];
   const finMin = new Date(auj + 'T12:00:00'); finMin.setDate(finMin.getDate() + 13);
   const dernier = cles.sort().slice(-1)[0];
-  const fin = dernier && dernier > finMin.toLocaleDateString('en-CA') ? dernier : finMin.toLocaleDateString('en-CA');
+  let fin = dernier && dernier > finMin.toLocaleDateString('en-CA') ? dernier : finMin.toLocaleDateString('en-CA');
+  if (cle > fin) fin = cle; // jour choisi dans le calendrier du mois, plus loin que la bande
   const jours = [];
-  for (let d = new Date(debut + 'T12:00:00'); d.toLocaleDateString('en-CA') <= fin && jours.length < 62; d.setDate(d.getDate() + 1)) jours.push(d.toLocaleDateString('en-CA'));
+  for (let d = new Date(debut + 'T12:00:00'); d.toLocaleDateString('en-CA') <= fin && jours.length < 400; d.setDate(d.getDate() + 1)) jours.push(d.toLocaleDateString('en-CA'));
   const z = $('bandeJours');
   if (z) {
     z.innerHTML = jours.map(j => {
@@ -179,6 +183,7 @@ function afficherJourPlanning(cle) {
     const act = z.querySelector('.actif');
     if (act) act.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
+  if (_moisOuvert) { _moisAffiche = cle.slice(0, 7); rendreMois(); }
   const v = $('vueJour');
   if (!v) return;
   const eqA = equipeActive();
@@ -1139,4 +1144,67 @@ async function supprimerAbsence(id) {
   const { error } = await db.from('absences').delete().eq('id', id);
   if (error) return alert(traduire(error));
   proHoraires();
+}
+
+
+// ---------- Calendrier du mois : du 1er au dernier jour, mois par mois ----------
+document.head.insertAdjacentHTML('beforeend', `<style>
+.calMois{border:1px solid #2a2418;background:var(--noir2);padding:10px;margin:6px 0 12px}
+.calTete{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calTete b{color:var(--or);text-transform:capitalize;font-family:'Playfair Display',Georgia,serif;font-size:1.05rem}
+.calTete button{background:none;border:1px solid #444;color:var(--or);width:36px;height:32px;font-size:1.1rem;cursor:pointer}
+.calGrille{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.calGrille .js{font-size:.65rem;color:var(--gris);text-align:center;letter-spacing:.08em;padding-bottom:2px}
+.calJ{position:relative;aspect-ratio:1/1;min-height:38px;border:1px solid #2c2c2c;background:var(--noir);color:var(--blanc,#eee);font-size:.9rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;font-family:inherit}
+.calJ.passe{opacity:.45}
+.calJ.auj{border-color:var(--or)}
+.calJ.sel{background:var(--or);color:#111;border-color:var(--or)}
+.calJ .pts{display:flex;gap:2px;margin-top:2px;min-height:6px}
+.calJ .pts i{width:5px;height:5px;border-radius:50%;background:var(--or);display:block}
+.calJ.sel .pts i{background:#111}
+.calJ .pts i.att{background:var(--orange)}
+.calJ .pts i.bl{background:#888}
+.calLeg{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:.7rem;color:var(--gris)}
+.calLeg i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;vertical-align:middle}
+</style>`);
+function basculerMois() {
+  _moisOuvert = !_moisOuvert;
+  try { localStorage.setItem('mouss-calendrier', _moisOuvert ? 'ouvert' : 'ferme'); } catch (e) {}
+  if (_moisOuvert) _moisAffiche = (_jourPlanning || aujourdhui()).slice(0, 7);
+  const b = $('btnMois'); if (b) b.textContent = _moisOuvert ? '✕ Fermer le calendrier' : '📆 Calendrier du mois';
+  rendreMois();
+}
+function moisSuivant(delta) {
+  const [a, m] = _moisAffiche.split('-').map(Number);
+  const d = new Date(a, m - 1 + delta, 15);
+  _moisAffiche = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  rendreMois();
+}
+function rendreMois() {
+  const z = $('calMois'); if (!z) return;
+  if (!_moisOuvert) { z.innerHTML = ''; return; }
+  const [a, m] = _moisAffiche.split('-').map(Number);
+  const auj = aujourdhui();
+  const nbJours = new Date(a, m, 0).getDate();
+  const decal = (new Date(a, m - 1, 1).getDay() + 6) % 7; // lundi en premier
+  const pourCoif = x => !_filtreCoif || x.coiffeuse_id == null || x.coiffeuse_id === _filtreCoif;
+  const compte = {};
+  (_planning.rdv || []).filter(pourCoif).forEach(r => { const k = cleJour(r.debut); compte[k] = compte[k] || { c: 0, a: 0, b: 0 }; compte[k][r.statut === 'confirmee' ? 'c' : 'a']++; });
+  (_planning.bloques || []).filter(pourCoif).forEach(b => { const k = cleJour(b.debut); compte[k] = compte[k] || { c: 0, a: 0, b: 0 }; compte[k].b++; });
+  let cases = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span class="js">${x}</span>`).join('') + '<span></span>'.repeat(decal);
+  let total = 0;
+  for (let j = 1; j <= nbJours; j++) {
+    const k = `${a}-${String(m).padStart(2, '0')}-${String(j).padStart(2, '0')}`;
+    const c = compte[k] || { c: 0, a: 0, b: 0 };
+    total += c.c;
+    const pts = '<i></i>'.repeat(Math.min(c.c, 3)) + (c.a ? '<i class="att"></i>' : '') + (c.b ? '<i class="bl"></i>' : '');
+    cases += `<button class="calJ${k < auj ? ' passe' : ''}${k === auj ? ' auj' : ''}${k === _jourPlanning ? ' sel' : ''}" onclick="afficherJourPlanning('${k}')"
+      title="${c.c} rendez-vous">${j}<span class="pts">${pts}</span></button>`;
+  }
+  const nomMois = new Date(a, m - 1, 15).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  z.innerHTML = `<div class="calMois">
+    <div class="calTete"><button onclick="moisSuivant(-1)" aria-label="Mois précédent">‹</button><b>${esc(nomMois)}</b><button onclick="moisSuivant(1)" aria-label="Mois suivant">›</button></div>
+    <div class="calGrille">${cases}</div>
+    <div class="calLeg"><span><i style="background:var(--or)"></i>rendez-vous confirmé</span><span><i style="background:var(--orange)"></i>à confirmer</span><span><i style="background:#888"></i>créneau bloqué</span><span>· ${total} RDV ce mois</span></div>
+  </div>`;
 }
