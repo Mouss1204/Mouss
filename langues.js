@@ -416,6 +416,8 @@ Object.assign(EN_PHRASES, {
   'Réserve un créneau en quelques secondes, à domicile ou en salon.': 'Book a slot in seconds, at home or in a salon.',
   'Tu paies sur place ou par carte, puis tu laisses ton avis.': 'Pay on the spot or by card, then leave your review.',
   'Créer mon compte · Réserver': 'Create my account · Book',
+  'Qui est Mouss ?': 'Who is Mouss?', 'Touche un univers pour le découvrir.': 'Tap a category to discover it.',
+  'Crée ton compte gratuit pour voir les pros près de chez toi, leurs photos, leurs prix et leurs disponibilités.': 'Create your free account to see pros near you, their photos, prices and availability.',
   '💬 Écrire': '💬 Message', '📅 Disponibilités': '📅 Availability', '💬 Mes messages': '💬 My messages', '← Mes messages': '← My messages',
   'Choisir une prestation': 'Choose a service', 'En congé': 'On leave', 'Complet': 'Fully booked', 'Écris ton message…': 'Write your message…',
   'Aucun message pour le moment.': 'No messages yet.', 'Recherche des disponibilités…': 'Looking up availability…', 'Chargement des prestations…': 'Loading services…',
