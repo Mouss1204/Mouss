@@ -190,19 +190,12 @@ function vitrine() {
         <div class="etape"><b>2</b><p class="doux">Réserve un créneau en quelques secondes, à domicile ou en salon.</p></div>
         <div class="etape"><b>3</b><p class="doux">Tu paies sur place ou par carte, puis tu laisses ton avis.</p></div>
       </div>
-      <div id="vitrinePhotos"></div>
       <div class="cta" style="margin-top:22px">
         <button class="btn" onclick="vitrineInscription('client')">Créer mon compte gratuit · Réserver</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Rejoindre Mouss</button>
       </div>
       <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>
     </div>`);
-  db.rpc('vitrine_photos').then(({ data }) => {
-    const z = $('vitrinePhotos');
-    if (!z || !data || !data.length) return;
-    z.innerHTML = `<div class="sous">Dernières réalisations</div><div class="miniGal">${data.map(p =>
-      `<img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="${p.lien ? `ficheProPublique('${esc(p.lien)}')` : `voirPhoto('${esc(p.url)}')`}">`).join('')}</div>`;
-  });
   db.rpc('catalogue_public').then(({ data, error }) => { _vitCatalogue = (!error && Array.isArray(data)) ? data : []; }, () => {});
 }
 
