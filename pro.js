@@ -223,7 +223,7 @@ function afficherJourPlanning(cle) {
     }
     if (e.t === 'rdv') h += carteRdvPro(e.r);
     else h += `<div class="carte blocCreneau"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <span>🔒 <b>${fmtHeure(e.b.debut)} – ${fmtHeure(e.b.fin)}</b> · ${esc(e.b.motif || 'Créneau bloqué')}${eqA.length ? ' · ' + (e.b.coiffeuse_id ? etiquetteCoif(e.b.coiffeuse_id) : '<span class="etiquetteCoif">Tout le salon</span>') : ''}</span>
+        <span>🔒 <b>${fmtHeure(e.b.debut)} – ${fmtHeure(e.b.fin)}</b>${e.b.client_nom ? ' · 👤 <b style="color:var(--or)">' + esc(e.b.client_nom) + '</b>' : ''} · ${esc(e.b.motif || (e.b.client_nom ? 'Rendez-vous' : 'Créneau bloqué'))}${eqA.length ? ' · ' + (e.b.coiffeuse_id ? etiquetteCoif(e.b.coiffeuse_id) : '<span class="etiquetteCoif">Tout le salon</span>') : ''}</span>
         <button class="lien" style="margin:0" onclick="proDebloquer(${e.b.id})">Débloquer</button></div></div>`;
     if (!precedent || e.fin > precedent.fin) precedent = e;
   }
@@ -244,26 +244,44 @@ function proBloquerCreneau() {
     ${equipeActive().length ? `<label>Pour qui ?</label><select id="blCoif">
       <option value="">👥 Tout le salon</option>
       ${equipeActive().map(c => `<option value="${c.id}" ${_filtreCoif === c.id ? 'selected' : ''}>${esc(c.prenom)}</option>`).join('')}</select>` : ''}
+    <label>Nom de la cliente (facultatif, visible par toi seul)</label><input id="blClient" maxlength="60" placeholder="Ex : Awa">
     <label>Motif (visible par toi seul)</label><input id="blMotif" maxlength="80" placeholder="Pause déjeuner, rendez-vous perso…">
     <button class="btn" onclick="proEnregistrerBlocage()">Bloquer</button>
-    <div id="msgBl" class="msg"></div>`;
+    <div id="msgBl" class="msg"></div>
+    <div class="sous" style="margin-top:18px">🔓 Débloquer un créneau</div>
+    <div id="listeBl">${listeBlocages()}</div>`;
   if (typeof ouvrirModale === 'function') ouvrirModale(html); else afficher(html);
+}
+// Les créneaux bloqués à venir, avec un bouton « Débloquer » pour chacun
+function listeBlocages() {
+  const bl = ((_planning && _planning.bloques) || []).filter(b => new Date(b.fin) > new Date())
+    .sort((a, b) => new Date(a.debut) - new Date(b.debut));
+  if (!bl.length) return '<p class="doux" style="font-size:.85rem">Aucun créneau bloqué à venir.</p>';
+  return bl.map(b => `
+    <div class="ligne" style="align-items:center">
+      <span class="nom" style="font-size:.88rem"><b style="text-transform:capitalize">${new Date(b.debut).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}</b>
+        · ${fmtHeure(b.debut)} – ${fmtHeure(b.fin)}${b.client_nom ? ' · 👤 <b style="color:var(--or)">' + esc(b.client_nom) + '</b>' : ''}<br><span class="fourchette">${esc(b.motif || (b.client_nom ? 'Rendez-vous' : 'Créneau bloqué'))}${equipeActive().length ? ' · ' + (b.coiffeuse_id ? esc((coifDe(b.coiffeuse_id) || {}).prenom || '') : 'Tout le salon') : ''}</span></span>
+      <button class="btn contour" style="width:auto;margin:0;padding:8px 12px" onclick="proDebloquer(${Number(b.id)}, true)">Débloquer</button>
+    </div>`).join('');
 }
 async function proEnregistrerBlocage() {
   const j = $('blJour').value, de = $('blDe').value, a = $('blA').value;
   if (!j || !de || !a || a <= de) return message('msgBl', 'Indique une date et une heure de fin après l\'heure de début.');
   const { error } = await db.from('creneaux_bloques').insert({
     pro_id: etat.profil.id, debut: parisISO(j, de), fin: parisISO(j, a), motif: $('blMotif').value.trim() || null,
+    ...($('blClient') && $('blClient').value.trim() ? { client_nom: $('blClient').value.trim() } : {}),
     ...($('blCoif') && $('blCoif').value ? { coiffeuse_id: Number($('blCoif').value) } : {}) });
   if (error) return message('msgBl', traduire(error));
   if (typeof fermerModale === 'function') fermerModale();
   _jourPlanning = j;
   proPlanning();
 }
-async function proDebloquer(id) {
+async function proDebloquer(id, depuisFenetre) {
   if (!confirm('Débloquer ce créneau ? Il sera de nouveau proposé aux clientes.')) return;
   const { error } = await db.from('creneaux_bloques').delete().eq('id', id);
-  if (error) return alert(traduire(error));
+  if (error) return depuisFenetre && $('msgBl') ? message('msgBl', traduire(error)) : alert(traduire(error));
+  if (_planning && _planning.bloques) _planning.bloques = _planning.bloques.filter(b => b.id !== id);
+  if (depuisFenetre && $('listeBl')) { $('listeBl').innerHTML = listeBlocages(); message('msgBl', 'Créneau débloqué ✓', true); }
   proPlanning();
 }
 
