@@ -79,7 +79,7 @@ async function proPlanning() {
   const moi = etat.profil.id;
   const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif, monPf] = await Promise.all([
     db.from('reservations')
-      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, options, prix_options, mode_paiement, paiement_statut, en_route_le, lieu, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
+      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, options, prix_options, mode_paiement, paiement_statut, en_route_le, lieu, coiffeuse_id, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
       .eq('pro_id', moi).in('statut', ['en_attente', 'confirmee']).order('debut').limit(100),
     db.from('pro_prestations').select('prestation_id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('disponibilites').select('id', { count: 'exact', head: true }).eq('pro_id', moi),
@@ -106,9 +106,12 @@ async function proPlanning() {
       <p class="doux">Pour recevoir des réservations, indique ${manque.join(', ')}.</p></div>`;
   }
   // Créneaux bloqués (rendez-vous perso, pause…)
-  const bl = await db.from('creneaux_bloques').select('id, debut, fin, motif').eq('pro_id', moi)
-    .gte('fin', new Date().toISOString()).order('debut').limit(200);
-  _planning = { rdv: rdv.data, bloques: bl.error ? [] : bl.data };
+  const [bl, eq] = await Promise.all([
+    db.from('creneaux_bloques').select('*').eq('pro_id', moi).gte('fin', new Date().toISOString()).order('debut').limit(200),
+    db.from('equipe').select('id, prenom, couleur, actif').eq('pro_id', moi).order('ordre').order('id')
+  ]);
+  _planning = { rdv: rdv.data, bloques: bl.error ? [] : bl.data, equipe: eq.error ? [] : eq.data };
+  if (_filtreCoif && !_planning.equipe.some(c => c.id === _filtreCoif && c.actif)) _filtreCoif = null;
 
   // 1) Demandes à confirmer, toujours en haut
   const attente = rdv.data.filter(r => r.statut === 'en_attente');
@@ -123,6 +126,7 @@ async function proPlanning() {
     <div class="actions" style="margin-bottom:6px">
       <button class="btn contour" onclick="proBloquerCreneau()">🔒 Bloquer un créneau</button>
       <button class="btn contour" onclick="proHoraires()">◷ Horaires et pauses</button>
+      <button class="btn contour" onclick="proEquipe()">👥 Mon équipe</button>
     </div>`;
   // 3) Outils (paiement, lien) repliés pour garder l'agenda lisible
   html += `<details class="bloc" style="margin-top:18px"><summary>⚙ Paiements, lien Mouss et outils</summary><div class="contenu">
@@ -138,8 +142,16 @@ async function proPlanning() {
   afficherJourPlanning(_jourPlanning);
 }
 
-let _planning = { rdv: [], bloques: [] };
+let _planning = { rdv: [], bloques: [], equipe: [] };
 let _jourPlanning = null;
+let _filtreCoif = null; // planning d'une seule coiffeuse (null = tout le salon)
+function equipeActive() { return (_planning.equipe || []).filter(c => c.actif); }
+function coifDe(id) { return (_planning.equipe || []).find(c => c.id === id) || null; }
+function etiquetteCoif(id) {
+  const c = coifDe(id);
+  return c ? `<span class="etiquetteCoif"><i style="background:${esc(c.couleur)}"></i>${esc(c.prenom)}</span>` : '';
+}
+function proFiltrerCoif(id) { _filtreCoif = id; afficherJourPlanning(_jourPlanning); }
 function cleJour(iso) { return new Date(iso).toLocaleDateString('en-CA', { timeZone: CONFIG.fuseau }); }
 function dureeTxt(min) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h} h${m ? ' ' + String(m).padStart(2, '0') : ''}` : `${m} min`; }
 
@@ -169,11 +181,17 @@ function afficherJourPlanning(cle) {
   }
   const v = $('vueJour');
   if (!v) return;
-  const duJour = conf.filter(r => cleJour(r.debut) === cle).sort((a, b) => new Date(a.debut) - new Date(b.debut));
-  const bloques = _planning.bloques.filter(b => cleJour(b.debut) === cle);
+  const eqA = equipeActive();
+  const pourCoif = x => !_filtreCoif || x.coiffeuse_id == null || x.coiffeuse_id === _filtreCoif;
+  const duJour = conf.filter(r => cleJour(r.debut) === cle && pourCoif(r)).sort((a, b) => new Date(a.debut) - new Date(b.debut));
+  const bloques = _planning.bloques.filter(b => cleJour(b.debut) === cle && pourCoif(b));
+  const filtres = eqA.length ? `<div class="choixEquipe">
+      <button class="puceEquipe${_filtreCoif ? '' : ' sel'}" onclick="proFiltrerCoif(null)">👥 Tout le salon</button>
+      ${eqA.map(c => `<button class="puceEquipe${_filtreCoif === c.id ? ' sel' : ''}" onclick="proFiltrerCoif(${c.id})"><i style="background:${esc(c.couleur)}"></i>${esc(c.prenom)}</button>`).join('')}
+    </div>` : '';
   const titre = new Date(cle + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   if (!duJour.length && !bloques.length) {
-    v.innerHTML = `<p class="doux centre" style="padding:22px 0">${esc(titre)} : aucun rendez-vous.<br><span style="font-size:.85rem">Tes créneaux libres sont proposés aux clientes.</span></p>`;
+    v.innerHTML = filtres + `<p class="doux centre" style="padding:22px 0">${esc(titre)} : aucun rendez-vous.<br><span style="font-size:.85rem">Tes créneaux libres sont proposés aux clientes.</span></p>`;
     return;
   }
   // Résumé de la journée
@@ -185,15 +203,19 @@ function afficherJourPlanning(cle) {
       <b>${esc(titre.charAt(0).toUpperCase() + titre.slice(1))}</b>
       <span>${duJour.length} rendez-vous${duJour.length ? ` · ${fmtHeure(duJour[0].debut)} → ${fmtHeure(duJour[duJour.length - 1].fin || duJour[duJour.length - 1].debut)} · ${dureeTxt(minutes)} de prestations` : ''}</span>
       ${Object.keys(totaux).length ? `<span class="or">${Object.entries(totaux).map(([d, t]) => fmtPrix(t, d)).join(' + ')} prévus</span>` : ''}
-      ${etat.profil.max_rdv_jour ? `<span class="doux">Maximum : ${etat.profil.max_rdv_jour} par jour${duJour.length >= etat.profil.max_rdv_jour ? ' · <b class="orange">complet</b>' : ''}</span>` : ''}
+      ${eqA.length && !_filtreCoif ? `<span class="doux">${eqA.map(c => `${esc(c.prenom)} : ${duJour.filter(r => r.coiffeuse_id === c.id).length}`).join(' · ')}</span>` : ''}
+      ${etat.profil.max_rdv_jour ? `<span class="doux">Maximum : ${etat.profil.max_rdv_jour} par jour${eqA.length ? ' et par coiffeuse' : ''}${!eqA.length && duJour.length >= etat.profil.max_rdv_jour ? ' · <b class="orange">complet</b>' : ''}</span>` : ''}
     </div>`;
+  h = filtres + h;
+  // Toute l'équipe affichée ensemble : les RDV en même temps sont normaux, on ne calcule pas les écarts
+  const avecEcarts = !eqA.length || !!_filtreCoif;
   // Frise : rendez-vous et créneaux bloqués dans l'ordre, avec le temps libre entre eux
   const elems = duJour.map(r => ({ t: 'rdv', debut: new Date(r.debut), fin: new Date(r.fin || r.debut), r }))
     .concat(bloques.map(b => ({ t: 'bloc', debut: new Date(b.debut), fin: new Date(b.fin), b })))
     .sort((a, b) => a.debut - b.debut);
   let precedent = null;
   for (const e of elems) {
-    if (precedent) {
+    if (precedent && avecEcarts) {
       const ecart = (e.debut - precedent.fin) / 60000;
       if (ecart < 0) h += `<p class="ecartRdv rouge">⚠ Chevauchement de ${dureeTxt(-ecart)} avec le précédent</p>`;
       else if (precedent.t === 'rdv' && e.t === 'rdv' && ecart < pause) h += `<p class="ecartRdv orange">🚗 Seulement ${dureeTxt(ecart)} pour te déplacer (ta pause : ${dureeTxt(pause)})</p>`;
@@ -201,7 +223,7 @@ function afficherJourPlanning(cle) {
     }
     if (e.t === 'rdv') h += carteRdvPro(e.r);
     else h += `<div class="carte blocCreneau"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <span>🔒 <b>${fmtHeure(e.b.debut)} – ${fmtHeure(e.b.fin)}</b> · ${esc(e.b.motif || 'Créneau bloqué')}</span>
+        <span>🔒 <b>${fmtHeure(e.b.debut)} – ${fmtHeure(e.b.fin)}</b> · ${esc(e.b.motif || 'Créneau bloqué')}${eqA.length ? ' · ' + (e.b.coiffeuse_id ? etiquetteCoif(e.b.coiffeuse_id) : '<span class="etiquetteCoif">Tout le salon</span>') : ''}</span>
         <button class="lien" style="margin:0" onclick="proDebloquer(${e.b.id})">Débloquer</button></div></div>`;
     if (!precedent || e.fin > precedent.fin) precedent = e;
   }
@@ -219,6 +241,9 @@ function proBloquerCreneau() {
       <div style="flex:1"><label>De</label><input type="time" id="blDe" value="12:00" step="900"></div>
       <div style="flex:1"><label>À</label><input type="time" id="blA" value="13:00" step="900"></div>
     </div>
+    ${equipeActive().length ? `<label>Pour qui ?</label><select id="blCoif">
+      <option value="">👥 Tout le salon</option>
+      ${equipeActive().map(c => `<option value="${c.id}" ${_filtreCoif === c.id ? 'selected' : ''}>${esc(c.prenom)}</option>`).join('')}</select>` : ''}
     <label>Motif (visible par toi seul)</label><input id="blMotif" maxlength="80" placeholder="Pause déjeuner, rendez-vous perso…">
     <button class="btn" onclick="proEnregistrerBlocage()">Bloquer</button>
     <div id="msgBl" class="msg"></div>`;
@@ -228,7 +253,8 @@ async function proEnregistrerBlocage() {
   const j = $('blJour').value, de = $('blDe').value, a = $('blA').value;
   if (!j || !de || !a || a <= de) return message('msgBl', 'Indique une date et une heure de fin après l\'heure de début.');
   const { error } = await db.from('creneaux_bloques').insert({
-    pro_id: etat.profil.id, debut: parisISO(j, de), fin: parisISO(j, a), motif: $('blMotif').value.trim() || null });
+    pro_id: etat.profil.id, debut: parisISO(j, de), fin: parisISO(j, a), motif: $('blMotif').value.trim() || null,
+    ...($('blCoif') && $('blCoif').value ? { coiffeuse_id: Number($('blCoif').value) } : {}) });
   if (error) return message('msgBl', traduire(error));
   if (typeof fermerModale === 'function') fermerModale();
   _jourPlanning = j;
@@ -239,6 +265,85 @@ async function proDebloquer(id) {
   const { error } = await db.from('creneaux_bloques').delete().eq('id', id);
   if (error) return alert(traduire(error));
   proPlanning();
+}
+
+// Coiffeuse du rendez-vous (salon avec équipe) : le pro peut la changer
+function blocCoifRdv(r) {
+  const eqA = equipeActive();
+  if (!eqA.length) return '';
+  const opts = eqA.map(c => `<option value="${c.id}" ${r.coiffeuse_id === c.id ? 'selected' : ''}>${esc(c.prenom)}</option>`).join('');
+  return `<div style="display:flex;align-items:center;gap:8px;margin:6px 0">
+      ${r.coiffeuse_id && coifDe(r.coiffeuse_id) ? `<span class="etiquetteCoif"><i style="background:${esc(coifDe(r.coiffeuse_id).couleur)}"></i>Coiffeuse</span>` : '<span class="etiquetteCoif orange">Sans coiffeuse</span>'}
+      <select style="flex:1;margin:0;padding:6px 8px;font-size:.85rem" onchange="proAttribuer('${r.id}', this.value)">
+        ${r.coiffeuse_id ? '' : '<option value="" selected>Choisir…</option>'}${opts}</select></div>`;
+}
+async function proAttribuer(id, coif) {
+  if (!coif) return;
+  const { error } = await db.rpc('attribuer_coiffeuse', { p_resa: id, p_coiffeuse: Number(coif) });
+  if (error) { alert(traduire(error)); return proPlanning(); }
+  const r = _planning.rdv.find(x => x.id === id);
+  if (r) r.coiffeuse_id = Number(coif);
+  afficherJourPlanning(_jourPlanning);
+}
+
+// ---------- Mon équipe (salon avec plusieurs coiffeuses) ----------
+const COULEURS_EQUIPE = ['#c9a44c', '#e07a9a', '#6fb3e0', '#7cc68b', '#b48be0', '#e0a05a', '#5ad1c9', '#e06a5a'];
+async function proEquipe() {
+  chargement();
+  const { data, error } = await db.from('equipe').select('*').eq('pro_id', etat.profil.id).order('ordre').order('id');
+  if (error) return erreurEcran(error);
+  _equipeListe = data;
+  const actifs = data.filter(c => c.actif), anciens = data.filter(c => !c.actif);
+  const ligne = c => `<div class="ligneEquipe">
+      <input type="color" value="${esc(c.couleur)}" onchange="proMajCoiffeuse(${c.id}, { couleur: this.value })" ${c.actif ? '' : 'disabled'}>
+      <span class="nom">${esc(c.prenom)}</span>
+      ${c.actif ? `<button class="lien" style="margin:0" onclick="proRenommerCoiffeuse(${c.id})">Renommer</button>
+        <button class="lien" style="margin:0;color:var(--rouge)" onclick="proRetirerCoiffeuse(${c.id})">Retirer</button>`
+        : `<button class="lien" style="margin:0" onclick="proMajCoiffeuse(${c.id}, { actif: true })">Remettre</button>`}
+    </div>`;
+  afficher(`
+    ${retour('Planning', 'proPlanning()')}
+    <h2>👥 Mon équipe</h2>
+    <p class="doux">Tu as un salon avec plusieurs coiffeuses ? Ajoute-les ici : chacune a son propre planning dans ton compte.</p>
+    <div class="carte">
+      <p class="doux" style="font-size:.88rem;margin:0">✔ 3 coiffeuses = 3 clientes en même temps<br>
+      ✔ La cliente choisit sa coiffeuse, ou « Peu importe » (Mouss donne le RDV à une coiffeuse libre)<br>
+      ✔ Tu bloques un créneau pour une coiffeuse ou pour tout le salon<br>
+      ✔ Tu peux changer la coiffeuse d'un RDV dans ton planning</p>
+    </div>
+    ${actifs.length ? actifs.map(ligne).join('') : '<p class="doux">Pas encore d\'équipe : tu travailles seul(e). Les clientes réservent directement avec toi.</p>'}
+    <label style="margin-top:18px">Ajouter une personne</label>
+    <div style="display:flex;gap:8px">
+      <input id="eqPrenom" maxlength="40" placeholder="Prénom (ex : Awa)" style="flex:1">
+      <button class="btn" style="width:auto;padding:0 18px;margin:0" onclick="proAjouterCoiffeuse()">Ajouter</button>
+    </div>
+    <p class="fourchette">Ajoute-toi aussi si tu coiffes : tu auras ton propre planning comme les autres.</p>
+    <div class="msg" id="msgEq"></div>
+    ${anciens.length ? `<details class="bloc" style="margin-top:18px"><summary>Anciens membres (${anciens.length})</summary><div class="contenu">${anciens.map(ligne).join('')}</div></details>` : ''}
+    <p class="doux" style="font-size:.85rem;margin-top:16px">Les horaires du salon (dans « Horaires et pauses ») valent pour toute l'équipe. Un congé ou une pause d'une seule personne : <b>Planning → 🔒 Bloquer un créneau → Pour qui ?</b></p>`);
+}
+async function proAjouterCoiffeuse() {
+  const prenom = $('eqPrenom').value.trim();
+  if (!prenom) return message('msgEq', 'Écris un prénom.');
+  const { count } = await db.from('equipe').select('id', { count: 'exact', head: true }).eq('pro_id', etat.profil.id);
+  const { error } = await db.from('equipe').insert({ pro_id: etat.profil.id, prenom, couleur: COULEURS_EQUIPE[(count || 0) % COULEURS_EQUIPE.length], ordre: count || 0 });
+  if (error) return message('msgEq', traduire(error));
+  proEquipe();
+}
+async function proMajCoiffeuse(id, champs) {
+  const { error } = await db.from('equipe').update(champs).eq('id', id);
+  if (error) return alert(traduire(error));
+  if ('actif' in champs) proEquipe();
+}
+let _equipeListe = [];
+function proRenommerCoiffeuse(id) {
+  const p = prompt('Nouveau prénom', ((_equipeListe.find(c => c.id === id) || {}).prenom) || '');
+  if (p && p.trim()) proMajCoiffeuse(id, { prenom: p.trim().slice(0, 40) }).then(proEquipe);
+}
+async function proRetirerCoiffeuse(id) {
+  const futurs = (_planning.rdv || []).filter(r => r.coiffeuse_id === id).length;
+  if (!confirm(futurs ? `Cette personne a encore ${futurs} rendez-vous à venir. Change d'abord leur coiffeuse dans ton planning. La retirer quand même ?` : 'Retirer cette personne de l\'équipe ? Elle ne sera plus proposée aux clientes.')) return;
+  proMajCoiffeuse(id, { actif: false });
 }
 
 const NOMS_LONGUEUR_PRO = { courte: 'Courte', mi_longue: 'Mi-longue', longue: 'Longue', tres_longue: 'Très longue', extra_longue: 'Extra longue' };
@@ -266,6 +371,7 @@ function carteRdvPro(r) {
           <span class="statut-${r.statut}" style="font-size:.8rem">${r.statut === 'en_attente' ? 'À confirmer' : 'Confirmé'}</span>
         </div>
         <p style="margin-top:6px">${titre}</p>
+        ${blocCoifRdv(r)}
         ${details ? `<p class="doux" style="font-size:.9rem">${details}</p>` : ''}
         <div class="detailPrix">
           <div><span>${r.formule ? `Formule (−${Number(r.formule.remise_pct)} %)` : 'Prestation'}</span><span>${fmtPrix(prest, dv)}</span></div>
