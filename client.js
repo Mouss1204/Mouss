@@ -641,6 +641,7 @@ function cliCreneaux(proId) {
   resa.ouSalon = lx === 'salon';
   resa.deplacement = resa.ouSalon ? 0 : (resa.pro.depEstime || 0);
   resa.options = []; resa.optionsPrix = 0; resa.regles = null; resa.modePaiement = 'especes';
+  resa.coiffeuse = null; resa.equipe = [];
   const p = resa.prestation;
   const auj = aujourdhui();
   const max = new Date(Date.now() + 60 * 864e5).toLocaleDateString('en-CA', { timeZone: CONFIG.fuseau });
@@ -664,6 +665,7 @@ function cliCreneaux(proId) {
     <h2>${esc(p.nom)}</h2>
     <p class="doux">avec <b>${esc(resa.pro.nom || 'Coiffeur Mouss')}</b> · ${dureeResa()} min${res ? ' · ' + res : ''}</p>
     ${contenuFormule}
+    <div id="cEquipe"></div>
     ${blocFourn}
     <div id="cOptions"></div>
     <div id="cPaiement"></div>
@@ -799,6 +801,10 @@ async function cliChargerCreneaux() {
   if (abs.data.length) { zone.innerHTML = '<p class="doux">Le coiffeur est absent ce jour-là. Choisis une autre date.</p>'; return; }
   // Planning du pro : pause entre deux rendez-vous, maximum par jour, créneaux bloqués
   const info = !inf.error && inf.data ? inf.data : null;
+  const equipe = info && Array.isArray(info.equipe) ? info.equipe : [];
+  resa.equipe = equipe;
+  afficherChoixEquipe();
+  if (equipe.length) return creneauxEquipe(zone, d, dispo.data, info, equipe);
   if (info && info.max_jour && info.nb >= info.max_jour) { zone.innerHTML = '<p class="doux">Ce coiffeur est complet ce jour-là. Choisis une autre date.</p>'; return; }
   const pause = (info ? Number(info.pause || 0) : 0) * 60000;
   const dureeMin = dureeResa();
@@ -819,6 +825,59 @@ async function cliChargerCreneaux() {
     }
   }
   if (!liste.length) { zone.innerHTML = '<p class="doux">Aucun créneau libre ce jour-là. Essaie une autre date.</p>'; return; }
+  zone.innerHTML = `<div class="creneaux">${liste.map(c =>
+    `<button class="creneau" data-iso="${c.iso}" onclick="cliChoisirHeure(this)">${c.hm}</button>`).join('')}</div>`;
+}
+
+// Salon avec plusieurs coiffeuses : la cliente choisit sa coiffeuse ou « Peu importe »
+function afficherChoixEquipe() {
+  const z = $('cEquipe');
+  if (!z) return;
+  const eq = resa.equipe || [];
+  if (resa.coiffeuse && !eq.some(c => c.id === resa.coiffeuse)) resa.coiffeuse = null;
+  if (!eq.length) { z.innerHTML = ''; return; }
+  z.innerHTML = `<label>Avec qui ?</label><div class="choixEquipe">
+    <button class="puceEquipe${resa.coiffeuse ? '' : ' sel'}" onclick="cliChoisirCoiffeuse(null)">✨ Peu importe</button>
+    ${eq.map(c => `<button class="puceEquipe${resa.coiffeuse === c.id ? ' sel' : ''}" onclick="cliChoisirCoiffeuse(${Number(c.id)})"><i style="background:${esc(c.couleur || '#c9a44c')}"></i>${esc(c.prenom)}</button>`).join('')}
+  </div>`;
+}
+function cliChoisirCoiffeuse(id) {
+  resa.coiffeuse = id;
+  afficherChoixEquipe();
+  cliChargerCreneaux();
+}
+function creneauxEquipe(zone, d, plages, info, equipe) {
+  const pause = Number(info.pause || 0) * 60000;
+  const dureeMin = dureeResa();
+  const limite = Date.now() + 2 * 3600000;
+  const occ = info.occupes || [];
+  const candidates = resa.coiffeuse ? equipe.filter(c => c.id === resa.coiffeuse) : equipe;
+  // Ce qui occupe une coiffeuse : ses RDV (+ pause), ses créneaux bloqués, ceux de tout le salon, et les anciens RDV sans coiffeuse
+  const prisDe = c => occ.filter(o => o.coiffeuse_id == null || Number(o.coiffeuse_id) === Number(c.id))
+    .map(o => [new Date(o.debut).getTime() - (o.bloque ? 0 : pause), new Date(o.fin).getTime() + (o.bloque ? 0 : pause)]);
+  const complet = c => info.max_jour && occ.filter(o => !o.bloque && Number(o.coiffeuse_id) === Number(c.id)).length >= info.max_jour;
+  const libres = candidates.filter(c => !complet(c)).map(c => prisDe(c));
+  if (!libres.length) {
+    zone.innerHTML = `<p class="doux">${resa.coiffeuse ? 'Cette coiffeuse est complète ce jour-là. Choisis « Peu importe » ou une autre date.' : 'Le salon est complet ce jour-là. Choisis une autre date.'}</p>`;
+    return;
+  }
+  const liste = [];
+  for (const plage of plages) {
+    const [h1, m1] = plage.heure_debut.split(':').map(Number);
+    const [h2, m2] = plage.heure_fin.split(':').map(Number);
+    for (let t = h1 * 60 + m1; t + dureeMin <= h2 * 60 + m2; t += 30) {
+      const hm = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+      const debut = new Date(parisISO(d, hm)).getTime();
+      const fin = debut + dureeMin * 60000;
+      if (debut < limite) continue;
+      if (!libres.some(pris => !pris.some(([a, b]) => debut < b && fin > a))) continue;
+      liste.push({ hm, iso: new Date(debut).toISOString() });
+    }
+  }
+  if (!liste.length) {
+    zone.innerHTML = `<p class="doux">Aucun créneau libre ce jour-là${resa.coiffeuse ? ' pour cette coiffeuse. Essaie « Peu importe » ou' : '. Essaie'} une autre date.</p>`;
+    return;
+  }
   zone.innerHTML = `<div class="creneaux">${liste.map(c =>
     `<button class="creneau" data-iso="${c.iso}" onclick="cliChoisirHeure(this)">${c.hm}</button>`).join('')}</div>`;
 }
@@ -851,7 +910,8 @@ async function cliConfirmer() {
     options: resa.options && resa.options.length ? resa.options : null,
     regles_acceptees: !!resa.regles,
     mode_paiement: ['carte', 'wero'].includes(resa.modePaiement) ? resa.modePaiement : 'especes',
-    lieu: resa.ouSalon ? 'salon' : 'domicile'
+    lieu: resa.ouSalon ? 'salon' : 'domicile',
+    ...(resa.equipe && resa.equipe.length ? { coiffeuse_id: resa.coiffeuse || null } : {})
   });
   occupe(b, false, 'Confirmer la réservation');
   if (error) {
@@ -881,7 +941,7 @@ async function cliConfirmer() {
         <p class="doux" style="text-transform:capitalize">${fmtJour(debut)} à ${fmtHeure(debut)}</p>
         ${res ? `<p class="doux">${res}</p>` : ''}
         ${fourn ? `<p class="doux">${fourn}</p>` : ''}
-        <p class="doux">avec ${esc(resa.pro.nom || 'Coiffeur Mouss')}</p>
+        <p class="doux">avec ${esc(resa.pro.nom || 'Coiffeur Mouss')}${resa.coiffeuse ? ' · ' + esc((resa.equipe.find(c => c.id === resa.coiffeuse) || {}).prenom || '') : ''}</p>
         <p class="doux">${resa.ouSalon ? '💈 Au salon · l\'adresse s\'affiche dans « Mes RDV » après confirmation' : '🏠 ' + esc(resa.lieu.adresse) + ', ' + esc(resa.lieu.ville)}</p>
         <div class="total"><span>Total</span><span class="prix">${fmtPrix(prixTotal(), resa.pro.devise)}</span></div>
       </div>
@@ -894,7 +954,7 @@ async function cliConfirmer() {
 async function cliMesRdv() {
   chargement();
   const { data, error } = await db.from('reservations')
-    .select('id, debut, fin, prix, devise, adresse, ville, lieu, statut, longueur, couleur, fourniture_par_pro, absence_client, options, mode_paiement, paiement_statut, paiement_session, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone)')
+    .select('id, debut, fin, prix, devise, adresse, ville, lieu, statut, longueur, couleur, fourniture_par_pro, absence_client, options, mode_paiement, paiement_statut, paiement_session, pro_id, prestation_id, formule_id, formule:formules(nom), prestation:prestations(nom, selon_longueur, fourniture), pro:profiles!reservations_pro_id_fkey(nom, telephone), coiffeuse:equipe(prenom)')
     .eq('client_id', etat.profil.id).order('debut', { ascending: false }).limit(50);
   if (error) return erreurEcran(error);
   const [mesAvis, mesRecl] = await Promise.all([
@@ -926,7 +986,7 @@ async function cliMesRdv() {
       <p class="doux" style="text-transform:capitalize">${fmtJour(r.debut)} à ${fmtHeure(r.debut)}</p>
       ${det ? `<p class="doux" style="font-size:.9rem">${det}</p>` : ''}
       ${(r.options || []).length ? `<p class="doux" style="font-size:.85rem">Options : ${r.options.map(o => esc(o.nom)).join(', ')}</p>` : ''}
-      <p class="doux">avec ${esc(r.pro && r.pro.nom)}</p>
+      <p class="doux">avec ${esc(r.pro && r.pro.nom)}${r.coiffeuse && r.coiffeuse.prenom ? ' · ' + esc(r.coiffeuse.prenom) : ''}</p>
       ${r.lieu === 'salon'
         ? (actif(r) && r.statut === 'confirmee' ? `<p class="doux" id="salon-${r.id}">💈 Au salon · chargement de l'adresse…</p>` : `<p class="doux">💈 Au salon${r.statut === 'en_attente' ? ' · adresse après confirmation' : ''}</p>`)
         : (r.adresse ? `<p class="doux" style="font-size:.85rem">🏠 ${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>` : '')}
