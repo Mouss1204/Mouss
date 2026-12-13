@@ -517,7 +517,7 @@ async function proPrestations() {
 
   let html = `
     <h2>Mes prestations</h2>
-    <p class="doux" style="font-size:.85rem">Tes prix sont en ${esc(DEVISES[maDevise()] ? DEVISES[maDevise()].nom : maDevise())}. Pour les prestations selon la longueur, indique ton prix <b>mi-longue</b>, et si tu veux tes propres prix pour chaque longueur (sinon ils sont calculés automatiquement).</p>
+    <p class="doux" style="font-size:.85rem">Tes prix sont en ${esc(DEVISES[maDevise()] ? DEVISES[maDevise()].nom : maDevise())}. Pour les prestations selon la longueur, indique ton prix <b>mi-longue</b>, et si tu veux tes propres prix pour chaque longueur (sinon ils sont calculés automatiquement). Touche <b>📷</b> à côté d'une prestation cochée pour lui mettre une photo.</p>
     <div class="sous">Étape 1 · Mes univers</div>
     <p class="doux" style="margin-bottom:12px">Coche tous les univers que tu maîtrises : coiffure, ongles, cils, maquillage… Plus tu en proposes, plus tu reçois de clientes.</p>
     ${Object.keys(NOMS_UNIVERS).map(u => `
@@ -554,6 +554,7 @@ async function proPrestations() {
             <input type="number" id="pp-${p.id}" min="${min}" max="${max}" step="1" placeholder="${conseil}"
                    value="${m && m.prix != null ? m.prix : ''}" oninput="apercuPrix(${p.id})">
             ${m && typeof proOptions === 'function' ? `<button class="lien" style="margin:0 0 0 6px;font-size:.75rem" onclick="proOptions(${p.id})">＋ options</button>` : ''}
+            ${m && typeof proPhotoPrestation === 'function' ? `<button class="lien" id="ppMini-${p.id}" title="Photo de la prestation" style="margin:0 0 0 6px;font-size:1rem" onclick="proPhotoPrestation(${p.id}, ${esc(JSON.stringify(p.nom))})">${m.photo_url ? `<img src="${esc(m.photo_url)}" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:6px;vertical-align:middle">` : '📷'}</button>` : ''}
           </div>
           <div class="apercu" id="ap-${p.id}"></div>`;
         if (p.selon_longueur) {
