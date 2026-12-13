@@ -1670,33 +1670,54 @@ const NOUVELLE_ADRESSE = 'https://moussbeauty.fr/';
 })();
 
 
-// ---------- Bouton retour du téléphone (Android) : il fait « ← » dans Mouss au lieu de quitter ----------
+// ---------- Bouton retour : celui du téléphone (Android) + un bouton ‹ en haut de l'écran (iPhone, ordinateur…) ----------
+function retourDansMouss() {
+  if (document.getElementById('modaleMouss')) { fermerModale(); return true; }
+  const vis = document.querySelector('.visionneuse'); if (vis) { vis.remove(); return true; }
+  const b = [...document.querySelectorAll('#vue button.lien')].find(x => x.textContent.trim().startsWith('←'));
+  if (b) { b.click(); return true; }
+  const nav = document.getElementById('nav'), boutons = document.querySelectorAll('#navIn button');
+  if (nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif')) { boutons[0].click(); return true; }
+  return false;
+}
+function retourPossible() {
+  if (document.getElementById('modaleMouss') || document.querySelector('.visionneuse')) return true;
+  if ([...document.querySelectorAll('#vue button.lien')].some(x => x.textContent.trim().startsWith('←'))) return true;
+  const nav = document.getElementById('nav'), boutons = document.querySelectorAll('#navIn button');
+  return !!(nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif'));
+}
 (function () {
-  if (!window.history || !history.pushState) return;
   const android = /Android/i.test(navigator.userAgent);
   if (android) document.documentElement.classList.add('android');
   const st = document.createElement('style');
-  st.textContent = 'html.android .retourEcran{display:none!important}';
+  // Les petits liens « ← » dans les écrans sont remplacés : bouton retour du téléphone (Android) ou bouton ‹ en haut (autres)
+  st.textContent = `.retourEcran{display:none!important}
+#btnRetourHaut{display:none;width:38px;height:38px;flex:0 0 38px;margin-right:12px;border:1px solid rgba(201,164,76,.55);border-radius:50%;background:transparent;color:var(--or);font-size:1.6rem;line-height:1;padding:0 0 3px;cursor:pointer;font-family:inherit}
+#btnRetourHaut.visible{display:inline-flex;align-items:center;justify-content:center}
+html.android #btnRetourHaut{display:none!important}
+header .marque{display:flex;align-items:center}`;
   document.head.appendChild(st);
-  // Sur Android, les boutons « ← » de l'écran sont cachés : c'est le bouton retour du téléphone qui sert
-  const marquer = () => document.querySelectorAll('#vue button.lien').forEach(b => {
-    if (!b.classList.contains('retourEcran') && b.textContent.trim().startsWith('←')) b.classList.add('retourEcran');
-  });
-  const v = document.getElementById('vue');
-  if (v && window.MutationObserver) new MutationObserver(marquer).observe(v, { childList: true, subtree: true });
+  const haut = document.getElementById('btnRetourHaut');
+  const majHaut = () => { if (haut) haut.classList.toggle('visible', retourPossible()); };
+  const marquer = () => {
+    document.querySelectorAll('#vue button.lien').forEach(b => {
+      if (!b.classList.contains('retourEcran') && b.textContent.trim().startsWith('←')) b.classList.add('retourEcran');
+    });
+    majHaut();
+  };
+  if (haut) haut.addEventListener('click', () => { retourDansMouss(); setTimeout(majHaut, 50); });
+  if (window.MutationObserver) {
+    const obs = new MutationObserver(marquer);
+    const v = document.getElementById('vue'); if (v) obs.observe(v, { childList: true, subtree: true });
+    obs.observe(document.body, { childList: true }); // fenêtres (modale, visionneuse)
+    const n = document.getElementById('navIn'); if (n) obs.observe(n, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  }
   marquer();
 
+  // Bouton retour du téléphone : il fait « retour » dans Mouss au lieu de quitter
+  if (!window.history || !history.pushState) return;
   let arme = false;
   function armer() { if (arme) return; try { history.pushState({ mouss: 1 }, ''); arme = true; } catch (e) {} }
-  function retourDansMouss() {
-    if (document.getElementById('modaleMouss')) { fermerModale(); return true; }
-    const vis = document.querySelector('.visionneuse'); if (vis) { vis.remove(); return true; }
-    const b = [...document.querySelectorAll('#vue button.lien')].find(x => x.textContent.trim().startsWith('←'));
-    if (b) { b.click(); return true; }
-    const nav = document.getElementById('nav'), boutons = document.querySelectorAll('#navIn button');
-    if (nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif')) { boutons[0].click(); return true; }
-    return false;
-  }
   addEventListener('popstate', () => {
     arme = false;
     if (retourDansMouss()) { armer(); return; }
@@ -1708,4 +1729,72 @@ const NOUVELLE_ADRESSE = 'https://moussbeauty.fr/';
   // Armé au premier toucher (le navigateur l'exige), puis réarmé après chaque retour
   addEventListener('pointerdown', armer, true);
   addEventListener('keydown', armer, true);
+})();
+
+
+// ---------- Mesure d'audience anonyme (une ligne par appareil et par jour, sans nom ni IP) ----------
+(function () {
+  let id = null;
+  try {
+    id = localStorage.getItem('mouss-visiteur');
+    if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 20); localStorage.setItem('mouss-visiteur', id); }
+  } catch (e) { return; }
+  // D'où vient la personne : lien de pro, Instagram, Google, flyer (?src=flyer)…
+  const u = new URLSearchParams(location.search);
+  let source = u.get('src') || u.get('utm_source') || (u.get('pro') ? 'lien pro' : '') || (u.get('parrain') || u.get('code') ? 'parrainage' : '');
+  if (!source && document.referrer) {
+    try { const h = new URL(document.referrer).hostname.replace(/^www\./, ''); if (!/moussbeauty\.fr$|github\.io$/.test(h)) source = h; } catch (e) {}
+  }
+  if (!source && (matchMedia('(display-mode: standalone)').matches || navigator.standalone)) source = 'appli installée';
+  const appareil = typeof plateforme === 'function' ? plateforme().os : '';
+  const noter = () => { try { db.rpc('noter_visite', { p_visiteur: id, p_source: source || null, p_appareil: appareil }).then(() => {}, () => {}); } catch (e) {} };
+  setTimeout(noter, 4000);
+  try { db.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') setTimeout(noter, 1500); }); } catch (e) {}
+})();
+
+// ---------- Admin : historique jour par jour (visites, inscriptions, prestations) ----------
+async function admHistorique(jours) {
+  jours = jours || window._admHistJours || 30;
+  window._admHistJours = jours;
+  chargement();
+  const { data, error } = await db.rpc('admin_historique', { p_jours: jours });
+  if (error) return erreurEcran(error);
+  const J = data.jours || [];
+  const tot = k => J.reduce((t, x) => t + Number(x[k] || 0), 0);
+  const tuile = (v, t) => `<div class="stat"><b>${v}</b><span>${t}</span></div>`;
+  const nomsApp = { android: 'Android', ios: 'iPhone / iPad', windows: 'Windows', mac: 'Mac', chromeos: 'Chromebook', linux: 'Linux', '?': 'Autre' };
+  const barre = (n, max) => `<span style="display:inline-block;height:8px;border-radius:4px;background:var(--or);width:${max ? Math.max(4, Math.round(n / max * 100)) : 0}%"></span>`;
+  const maxSrc = Math.max(1, ...(data.sources || []).map(x => x.nb)), maxApp = Math.max(1, ...(data.appareils || []).map(x => x.nb));
+  const jourFr = j => new Date(j + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  afficher(`
+    <button class="lien" style="margin:0 0 12px" onclick="admTableau()">← Tableau</button>
+    <h2>📈 Historique</h2>
+    <div class="filtres">${[7, 30, 90, 365].map(n => `<button class="puce ${jours === n ? 'on' : ''}" onclick="admHistorique(${n})">${n === 365 ? '1 an' : n + ' jours'}</button>`).join('')}</div>
+    <div class="sous">Sur la période</div>
+    <div class="stats">${tuile(tot('visiteurs'), 'Visites (appareils / jour)')}${tuile(tot('nouveaux'), 'Nouveaux visiteurs')}${tuile(tot('inscrits_clients'), 'Clientes inscrites')}${tuile(tot('inscrits_pros'), 'Pros inscrits')}</div>
+    <div class="stats">${tuile(tot('rdv_crees'), 'Réservations faites')}${tuile(tot('rdv_termines'), 'Prestations terminées')}${tuile(fmtPrix(tot('ca'), 'EUR'), 'Montant des prestations')}${tuile(fmtPrix(tot('commissions'), 'EUR'), 'Commissions')}</div>
+    <div class="carte choix" onclick="admReservations('terminee')" style="border-left-color:var(--or)">
+      <h3>📋 Historique des prestations</h3><p class="doux">Chaque rendez-vous entre pro et cliente, avec prix, paiement et détail</p></div>
+    <div class="sous">Jour par jour</div>
+    <div style="overflow-x:auto"><table class="tabHist">
+      <tr><th>Jour</th><th>👀 Visites</th><th>✨ Nouv.</th><th>✍ Clientes</th><th>✍ Pros</th><th>📅 Résa</th><th>✅ Faites</th><th>€</th></tr>
+      ${J.map(x => `<tr${x.visiteurs || x.inscrits_clients || x.inscrits_pros || x.rdv_crees ? '' : ' class="vide"'}><td>${jourFr(x.jour)}</td><td>${x.visiteurs}</td><td>${x.nouveaux}</td><td>${x.inscrits_clients}</td><td>${x.inscrits_pros}</td><td>${x.rdv_crees}</td><td>${x.rdv_termines}</td><td>${Number(x.ca) ? fmtPrix(x.ca, 'EUR') : ''}</td></tr>`).join('')}
+    </table></div>
+    <div class="sous">D'où viennent les visiteurs</div>
+    ${(data.sources || []).map(x => `<div class="ligne"><span class="nom">${esc(x.source === 'direct' ? 'Lien direct / tapé à la main' : x.source)}</span><span style="flex:1;margin:0 10px">${barre(x.nb, maxSrc)}</span><b>${x.nb}</b></div>`).join('') || '<p class="doux">Pas encore de visites enregistrées.</p>'}
+    <p class="fourchette">Astuce : sur un flyer ou une pub, mets le lien moussbeauty.fr/?src=flyer (ou ?src=tiktok) pour savoir ce qui marche le mieux.</p>
+    <div class="sous">Appareils</div>
+    ${(data.appareils || []).map(x => `<div class="ligne"><span class="nom">${esc(nomsApp[x.appareil] || x.appareil)}</span><span style="flex:1;margin:0 10px">${barre(x.nb, maxApp)}</span><b>${x.nb}</b></div>`).join('') || '<p class="doux">—</p>'}
+    <div class="sous">Dernières inscriptions (${(data.inscrits || []).length})</div>
+    ${(data.inscrits || []).map(p => `<div class="ligne" style="cursor:pointer" onclick="admProfil('${p.id}')"><span class="nom">${p.role === 'pro' ? '💈' : p.role === 'admin' ? '👑' : '👤'} ${esc(p.nom || 'Sans nom')}${p.ville ? ' · ' + esc(p.ville) : ''}<br><span class="fourchette">${p.role === 'pro' ? 'Pro' : p.role === 'admin' ? 'Admin' : 'Cliente'} · ${new Date(p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></span><span class="or">›</span></div>`).join('') || '<p class="doux">Aucune inscription sur la période.</p>'}
+    <p class="fourchette" style="margin-top:16px">Visites : mesure anonyme (un numéro au hasard par appareil, sans nom ni adresse IP), effacée après 13 mois.</p>`);
+}
+(function () {
+  const st = document.createElement('style');
+  st.textContent = `.tabHist{width:100%;border-collapse:collapse;font-size:.8rem;min-width:520px}
+.tabHist th{color:var(--or);font-weight:500;text-align:right;padding:6px 5px;border-bottom:1px solid rgba(201,164,76,.3);white-space:nowrap}
+.tabHist td{text-align:right;padding:6px 5px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap}
+.tabHist th:first-child,.tabHist td:first-child{text-align:left}
+.tabHist tr.vide td{color:var(--gris)}`;
+  document.head.appendChild(st);
 })();
