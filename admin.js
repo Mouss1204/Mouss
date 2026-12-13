@@ -61,6 +61,10 @@ async function admTableau() {
       <div class="stat"><b>${mois.count ?? 0}</b><span>Réservations ce mois</span></div>
       <div class="stat"><b>${att.count ?? 0}</b><span>En attente</span></div>
     </div>
+    <div class="carte choix" onclick="admHistorique()" style="border-left-color:var(--vert)">
+      <h3>📈 Historique</h3>
+      <p class="doux">Visites du site, inscriptions et prestations, jour par jour (7 jours à 1 an)</p>
+    </div>
     <div class="carte choix" onclick="admReservations()" style="border-left-color:var(--or)">
       <h3>📋 Toutes les réservations</h3>
       <p class="doux">Chaque rendez-vous en détail : prix, options, paiement, arrivée, conversation</p>
