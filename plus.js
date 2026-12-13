@@ -84,6 +84,8 @@ function aideInstallation() {
   return `Sur ${p.nom} avec Chrome : clique sur l'icône <b>⊕ Installer</b> à droite de la barre d'adresse (ou menu <b>⋮</b> → <b>Caster, enregistrer et partager</b> → <b>Installer la page en tant qu'application</b>).`;
 }
 function carteInstaller() {
+  // L'installation n'est plus mise en avant dans les pages : seulement le petit bouton « 📲 Installer » en haut
+  return '';
   if (estInstallee()) return '';
   const p = plateforme();
   const icone = { ios: '📱', android: '🤖', windows: '🪟', mac: '💻', chromeos: '💻', linux: '💻' }[p.os] || '';
@@ -98,6 +100,7 @@ function carteInstaller() {
 }
 // Pour les personnes déjà connectées : même carte, avec « Plus tard » (redemandé après 7 jours)
 function carteInstallerConnecte() {
+  return '';
   if (estInstallee()) return '';
   try { if (Date.now() - Number(localStorage.getItem('mouss-install-plus-tard') || 0) < 7 * 86400000) return ''; } catch (e) {}
   return carteInstaller().replace(/<\/div>\s*$/, `<button class="lien" style="margin:6px 0 0" onclick="installerPlusTard()">Plus tard</button></div>`);
@@ -139,6 +142,7 @@ ecranConnexion = function (onglet) {
 // Installation proposée dès le premier toucher sur la page (les navigateurs exigent un geste de l'utilisateur)
 let _installProposee = false;
 document.addEventListener('click', e => {
+  return; // plus de proposition automatique : seulement le bouton « 📲 Installer » en haut
   if (_installProposee || estInstallee()) return;
   if (e.target.closest && e.target.closest('input, textarea, select')) return;
   if (typeof _invite !== 'undefined' && _invite) {
@@ -1631,7 +1635,7 @@ function guideInstallIOS(force) {
     <p class="centre doux" style="font-size:1.6rem;margin-top:6px">⬇︎</p>`);
 }
 // Proposé automatiquement 2 secondes après l'arrivée sur la page (une seule fois par appareil)
-setTimeout(() => guideInstallIOS(false), 2000);
+// (plus d'ouverture automatique : le guide s'ouvre seulement avec le bouton « 📲 Installer » en haut)
 
 // ---------- Déménagement : l'ancienne adresse GitHub envoie tout le monde sur moussbeauty.fr ----------
 // Personne connectée : un code secret à usage unique (3 minutes) transfère sa connexion, sans retaper le mot de passe.
@@ -1797,4 +1801,35 @@ async function admHistorique(jours) {
 .tabHist th:first-child,.tabHist td:first-child{text-align:left}
 .tabHist tr.vide td{color:var(--gris)}`;
   document.head.appendChild(st);
+})();
+
+
+// ---------- Bouton « 📲 Installer » en haut : facultatif, sur tous les appareils ----------
+function guideInstallation() {
+  const p = plateforme();
+  if (p.os === 'ios') return guideInstallIOS(true);
+  if (typeof ouvrirModale !== 'function') return alert(aideInstallation().replace(/<[^>]+>/g, ''));
+  ouvrirModale(`<h2>📲 Ajouter Mouss à ton écran</h2>
+    <p class="doux" style="margin-bottom:12px">C'est facultatif : Mouss marche aussi très bien dans le navigateur. Installée, elle s'ouvre en plein écran avec une icône, comme une appli.</p>
+    <p style="line-height:1.7">${aideInstallation()}</p>
+    <button class="btn" onclick="fermerModale()">J'ai compris</button>`);
+}
+(function () {
+  const b = document.getElementById('btnInstaller');
+  if (!b) return;
+  b.textContent = '📲 Installer';
+  b.title = 'Ajouter Mouss à ton écran d\'accueil';
+  const maj = () => { b.style.display = estInstallee() ? 'none' : 'inline-block'; };
+  // (posé après le script de la page, qui définit aussi un onclick)
+  setTimeout(() => { b.onclick = installerDepuisHaut; }, 0);
+  async function installerDepuisHaut() {
+    if (typeof _invite !== 'undefined' && _invite) {
+      try { _invite.prompt(); await _invite.userChoice; } catch (e) {}
+      _invite = null; maj(); return;
+    }
+    guideInstallation();
+  }
+  maj();
+  addEventListener('appinstalled', () => { b.style.display = 'none'; });
+  addEventListener('beforeinstallprompt', () => setTimeout(maj, 0));
 })();
