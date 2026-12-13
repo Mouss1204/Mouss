@@ -410,7 +410,17 @@ Object.assign(EN_PHRASES, {
   'Voir mes paiements et retirer mon argent': 'See my payments and withdraw', 'Paiement': 'Payment', 'En espèces le jour du rendez-vous': 'In cash on the day',
   '💳 Par carte bancaire (après confirmation du pro)': '💳 By card (after the pro confirms)', '🚗 Je suis en route': "🚗 I'm on my way", '📅 Ajouter à mon agenda': '📅 Add to my calendar',
   '✨ Inspirations': '✨ Inspiration', 'Découvrir Mouss ›': 'Discover Mouss ›', '📋 Toutes les réservations': '📋 All bookings', '🗂 Journal des consultations': '🗂 Access log',
-  '💶 Paiement en espèces': '💶 Cash payment', 'Payé par carte': 'Paid by card', 'À payer par carte': 'To pay by card'
+  '💶 Paiement en espèces': '💶 Cash payment', 'Payé par carte': 'Paid by card', 'À payer par carte': 'To pay by card',
+  'Nos prestations': 'Our services', 'Découvre tout ce que tu peux réserver sur Mouss, avec les prix. Pas besoin de compte pour regarder.': 'Discover everything you can book on Mouss, with prices. No account needed to look.',
+  'Créer mon compte gratuit · Réserver': 'Create my free account · Book', 'Je suis pro · Rejoindre Mouss': "I'm a pro · Join Mouss", 'Tout': 'All',
+  'Réserve un créneau en quelques secondes, à domicile ou en salon.': 'Book a slot in seconds, at home or in a salon.',
+  'Tu paies sur place ou par carte, puis tu laisses ton avis.': 'Pay on the spot or by card, then leave your review.',
+  'Créer mon compte · Réserver': 'Create my account · Book',
+  '💬 Écrire': '💬 Message', '📅 Disponibilités': '📅 Availability', '💬 Mes messages': '💬 My messages', '← Mes messages': '← My messages',
+  'Choisir une prestation': 'Choose a service', 'En congé': 'On leave', 'Complet': 'Fully booked', 'Écris ton message…': 'Write your message…',
+  'Aucun message pour le moment.': 'No messages yet.', 'Recherche des disponibilités…': 'Looking up availability…', 'Chargement des prestations…': 'Loading services…',
+  'Aucune prestation trouvée. Essaie un autre mot.': 'No service found. Try another word.', 'Les prestations arrivent bientôt.': 'Services coming soon.',
+  'Crée ton compte gratuit en 1 minute pour voir les pros près de chez toi, leurs photos, leurs avis et leurs créneaux libres.': 'Create your free account in 1 minute to see pros near you, their photos, reviews and free slots.'
 });
 
 // ---------- Glossaire beauté (noms du catalogue) ----------
