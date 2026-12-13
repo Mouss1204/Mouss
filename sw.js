@@ -1,7 +1,7 @@
 // ===== MOUSS — Beauté du Monde : SERVICE WORKER =====
 // Change la version à chaque mise à jour de l'appli (mouss-v2, mouss-v3...)
 // et mets à jour version.json (même numéro, date du jour) : les appareils sont prévenus.
-const VERSION = 'mouss-v56';
+const VERSION = 'mouss-v57';
 
 // Fichiers fixes uniquement : aucune donnée personnelle
 const FICHIERS = [
@@ -44,19 +44,29 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
+// Une page redirigée par l'hébergeur (ex. conditions.html → conditions) ne peut pas être
+// rendue telle quelle par le navigateur (« site inaccessible ») : on en refait une réponse propre
+function propre(rep) {
+  if (!rep || !rep.redirected) return rep;
+  return rep.blob().then(corps => new Response(corps, { status: rep.status, statusText: rep.statusText, headers: rep.headers }));
+}
+
 // Réseau d'abord, mais si le réseau est trop lent (3 s), on sert la copie gardée
 function reseauRapide(req, cle) {
   return new Promise(resolve => {
     let fini = false;
     const minuteur = setTimeout(async () => {
-      const copie = await caches.match(cle);
+      const copie = await propre(await caches.match(cle));
       if (copie && !fini) { fini = true; resolve(copie); }
     }, 3000);
-    fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then(rep => {
-      if (rep.ok) { const c = rep.clone(); caches.open(VERSION).then(x => x.put(cle, c)); }
+    fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then(propre).then(rep => {
+      // on ne garde comme copie hors ligne que la page de l'appli (jamais une autre page à la place)
+      if (rep.ok && (req.mode !== 'navigate' || cle === './index.html' && /\/(index\.html)?$/.test(new URL(req.url).pathname))) {
+        const c = rep.clone(); caches.open(VERSION).then(x => x.put(cle, c));
+      }
       if (!fini) { fini = true; clearTimeout(minuteur); resolve(rep); }
     }).catch(async () => {
-      const copie = await caches.match(cle);
+      const copie = await propre(await caches.match(cle));
       if (!fini) { fini = true; clearTimeout(minuteur); resolve(copie || Response.error()); }
     });
   });
