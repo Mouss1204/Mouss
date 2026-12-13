@@ -677,6 +677,31 @@ async function admRembourser(id) {
   admSuivi();
 }
 
+// ---------- Admin : offre de bienvenue d'un pro (voir, prolonger, arrêter) ----------
+async function admCarteOffre(id) {
+  const { data: pr } = await db.from('profiles').select('role').eq('id', id).maybeSingle();
+  if (!pr || pr.role !== 'pro' || !$('vue')) return;
+  const { data: o, error } = await db.rpc('admin_voir_offre', { p_pro: id });
+  if (error || !o || !$('vue')) return;
+  const date = o.jusqu ? new Date(o.jusqu) : null;
+  const txt = { attente: "Pas encore commencée : démarre à sa 1re cliente.", active: `Commission offerte jusqu'au ${date ? date.toLocaleDateString('fr-FR') : ''}.`,
+    finie: `Terminée le ${date ? date.toLocaleDateString('fr-FR') : ''}.`, deja_utilisee: "Pas droit : numéro de téléphone déjà utilisé pour l'offre." }[o.statut] || '';
+  const val = date && o.statut === 'active' ? new Date(date.getTime() - 86400000).toISOString().slice(0, 10) : '';
+  $('vue').insertAdjacentHTML('beforeend', `<div class="carte"><h3>🎁 Offre 3 mois sans commission</h3>
+    <p class="doux">${txt}</p>
+    <label>Offerte jusqu'au (inclus)</label><input type="date" id="admOffreFin" value="${val}">
+    <div class="actions"><button class="btn" onclick="admEnregistrerOffre('${id}')">Enregistrer</button>
+      <button class="btn contour" onclick="admEnregistrerOffre('${id}', true)">Arrêter l'offre</button></div>
+    <div class="msg" id="msgOffre"></div></div>`);
+}
+async function admEnregistrerOffre(id, arreter) {
+  const fin = arreter ? null : $('admOffreFin').value;
+  if (!arreter && !fin) return message('msgOffre', 'Choisis une date.');
+  const { error } = await db.rpc('admin_offre_pro', { p_pro: id, p_jusqu: fin });
+  if (error) return message('msgOffre', traduire(error));
+  message('msgOffre', arreter ? 'Offre arrêtée ✓' : 'Offre enregistrée ✓', true);
+}
+
 // ---------- Admin : profil complet d'un compte ----------
 async function admProfil(id) {
   setTimeout(async () => {
@@ -684,6 +709,7 @@ async function admProfil(id) {
     if (!data || !$('vue')) return;
     $('vue').insertAdjacentHTML('beforeend', `<div class="carte"><h3>📱 Appareils connectés (${data.length})</h3>${listeAppareils(data, true)}</div>`);
   }, 900);
+  setTimeout(() => admCarteOffre(id), 1000);
   setTimeout(async () => { const { data: t } = await db.rpc('admin_telephone', { p_id: id }); const z = $('telAdm'); if (z && t) z.innerHTML = `<a class="lien" style="margin:0" href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}">${esc(t)}</a>`; }, 400);
   chargement();
   const [p, gal, av, rdvC, rdvP, sanc, bloq, pm] = await Promise.all([
@@ -1260,9 +1286,36 @@ async function traiterRetours() {
   const base = window[nom];
   window[nom] = function () { const r = base.apply(this, arguments); if (_retourConnect || _retourPaiement) setTimeout(traiterRetours, 800); return r; };
 });
-async function payerRdv(id) {
-  try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'payer', reservation: id }); location.href = url; }
-  catch (e) { alert(traduire(e)); }
+// Case « enregistrer ma carte » + encadré sécurité (paiement d'un RDV et recharge du porte-monnaie)
+function blocCarteSecurite(id) {
+  return `<label class="caseCarte"><input type="checkbox" id="${id}">
+      <span>En cochant cette case, tu autorises Mouss à enregistrer cette carte chez Stripe, notre prestataire de paiement, pour faciliter le règlement de tes prochains paiements. Elle te sera proposée à chaque nouveau paiement et ne sera jamais débitée sans ton accord. Tu peux la retirer à tout moment sur la page de paiement.</span></label>
+    <div class="secuCarte"><span class="bouclier">🛡️</span><div><b>SÉCURITÉ ET CONFIDENTIALITÉ</b>
+      <p>Tous les paiements par carte sont sécurisés par Stripe (norme bancaire PCI-DSS, 3D Secure). Mouss ne voit et ne garde jamais ton numéro de carte. Tes informations personnelles restent confidentielles.</p></div></div>`;
+}
+(function () {
+  const st = document.createElement('style');
+  st.textContent = `.caseCarte{display:flex;gap:12px;align-items:flex-start;border:1px solid #444;border-radius:10px;padding:14px;margin:12px 0 10px;text-transform:none;letter-spacing:0;font-size:.85rem;line-height:1.5;color:var(--creme);cursor:pointer}
+.caseCarte input{width:22px;height:22px;flex:0 0 22px;margin:2px 0 0;accent-color:var(--or)}
+.secuCarte{display:flex;gap:12px;align-items:flex-start;background:rgba(201,164,76,.1);border:1px solid rgba(201,164,76,.45);border-radius:10px;padding:14px;margin:0 0 12px}
+.secuCarte .bouclier{font-size:1.8rem;line-height:1}
+.secuCarte b{color:var(--or);font-size:.85rem;letter-spacing:.04em}
+.secuCarte p{margin:6px 0 0;font-size:.82rem;line-height:1.5;color:var(--creme)}`;
+  document.head.appendChild(st);
+})();
+function payerRdv(id, prix, devise) {
+  ouvrirModale(`<h3>💳 Payer par carte</h3>
+    ${prix != null ? `<p style="font-size:1.4rem;color:var(--or);margin:8px 0 0">${fmtPrix(prix, devise)}</p>` : ''}
+    <p class="doux" style="font-size:.85rem">Le paiement va directement à ton pro, sur une page sécurisée.</p>
+    ${blocCarteSecurite('enrCarteRdv')}
+    <button class="btn" id="btnPayerCarte" onclick="lancerPaiementRdv('${id}')">Continuer vers le paiement sécurisé</button>`);
+}
+async function lancerPaiementRdv(id) {
+  const b = document.getElementById('btnPayerCarte');
+  const enregistrer = !!(document.getElementById('enrCarteRdv') || {}).checked;
+  if (b) { b.disabled = true; b.textContent = 'Ouverture du paiement sécurisé…'; }
+  try { const { url } = await appelFonction(FONCTION_PAIEMENTS, { action: 'payer', reservation: id, enregistrer }); location.href = url; }
+  catch (e) { if (b) { b.disabled = false; b.textContent = 'Continuer vers le paiement sécurisé'; } alert(traduire(e)); }
 }
 function rembourserSiPaye(id) { appelFonction(FONCTION_PAIEMENTS, { action: 'rembourser', reservation: id }).catch(() => {}); }
 function verifierPaiementsEnAttente(rdvs) {
@@ -1579,3 +1632,80 @@ function guideInstallIOS(force) {
 }
 // Proposé automatiquement 2 secondes après l'arrivée sur la page (une seule fois par appareil)
 setTimeout(() => guideInstallIOS(false), 2000);
+
+// ---------- Déménagement : l'ancienne adresse GitHub envoie tout le monde sur moussbeauty.fr ----------
+// Personne connectée : un code secret à usage unique (3 minutes) transfère sa connexion, sans retaper le mot de passe.
+const NOUVELLE_ADRESSE = 'https://moussbeauty.fr/';
+(async function demenagement() {
+  const u = new URL(location.href);
+  if (location.hostname === 'mouss1204.github.io') {
+    document.body.insertAdjacentHTML('beforeend', `<div id="demenage" style="position:fixed;inset:0;z-index:99999;background:#111;color:#F3EBDD;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px">
+      <p style="font-family:'Playfair Display',serif;font-size:2.4rem;color:#C9A44C;letter-spacing:.3em;margin:0">MOUSS</p>
+      <p style="font-size:1.25rem;margin:22px 0 8px">✨ Mouss a déménagé !</p>
+      <p style="color:#bbb;line-height:1.6">Notre nouvelle adresse : <b style="color:#C9A44C">moussbeauty.fr</b><br>On t'y emmène…</p></div>`);
+    const params = new URLSearchParams(u.search);
+    let dest = NOUVELLE_ADRESSE + (params.toString() ? '?' + params.toString() : '');
+    try {
+      const { data } = await db.auth.getSession();
+      if (data && data.session) {
+        const r = await appelFonction(FONCTION_PAIEMENTS, { action: 'transfert_creer' });
+        if (r && r.code) { params.set('transfert', r.code); dest = NOUVELLE_ADRESSE + '?' + params.toString(); }
+      }
+    } catch (e) { /* pas grave : la personne se reconnectera */ }
+    setTimeout(() => location.replace(dest), 1200);
+    return;
+  }
+  const code = u.searchParams.get('transfert');
+  if (!code) return;
+  // Le code est effacé de l'adresse tout de suite : un lien copié ne sert à rien
+  u.searchParams.delete('transfert');
+  history.replaceState(null, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : ''));
+  try {
+    const { data: s } = await db.auth.getSession();
+    if (s && s.session) return;  // déjà connecté ici
+    const r = await appelFonction(FONCTION_PAIEMENTS, { action: 'transfert_echanger', code });
+    const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
+    if (!error) setTimeout(() => alert("✨ Bienvenue sur moussbeauty.fr ! Tu es bien connecté(e).\n\nPense à réinstaller l'appli pour avoir la nouvelle icône."), 1500);
+  } catch (e) { /* la personne se connecte normalement */ }
+})();
+
+
+// ---------- Bouton retour du téléphone (Android) : il fait « ← » dans Mouss au lieu de quitter ----------
+(function () {
+  if (!window.history || !history.pushState) return;
+  const android = /Android/i.test(navigator.userAgent);
+  if (android) document.documentElement.classList.add('android');
+  const st = document.createElement('style');
+  st.textContent = 'html.android .retourEcran{display:none!important}';
+  document.head.appendChild(st);
+  // Sur Android, les boutons « ← » de l'écran sont cachés : c'est le bouton retour du téléphone qui sert
+  const marquer = () => document.querySelectorAll('#vue button.lien').forEach(b => {
+    if (!b.classList.contains('retourEcran') && b.textContent.trim().startsWith('←')) b.classList.add('retourEcran');
+  });
+  const v = document.getElementById('vue');
+  if (v && window.MutationObserver) new MutationObserver(marquer).observe(v, { childList: true, subtree: true });
+  marquer();
+
+  let arme = false;
+  function armer() { if (arme) return; try { history.pushState({ mouss: 1 }, ''); arme = true; } catch (e) {} }
+  function retourDansMouss() {
+    if (document.getElementById('modaleMouss')) { fermerModale(); return true; }
+    const vis = document.querySelector('.visionneuse'); if (vis) { vis.remove(); return true; }
+    const b = [...document.querySelectorAll('#vue button.lien')].find(x => x.textContent.trim().startsWith('←'));
+    if (b) { b.click(); return true; }
+    const nav = document.getElementById('nav'), boutons = document.querySelectorAll('#navIn button');
+    if (nav && nav.style.display !== 'none' && boutons.length && !boutons[0].classList.contains('actif')) { boutons[0].click(); return true; }
+    return false;
+  }
+  addEventListener('popstate', () => {
+    arme = false;
+    if (retourDansMouss()) { armer(); return; }
+    // Écran d'accueil : un 2e appui sur retour ferme Mouss
+    const t = document.createElement('div');
+    t.className = 'toast'; t.textContent = 'Appuie encore sur retour pour quitter Mouss';
+    document.body.appendChild(t); setTimeout(() => t.remove(), 2500);
+  });
+  // Armé au premier toucher (le navigateur l'exige), puis réarmé après chaque retour
+  addEventListener('pointerdown', armer, true);
+  addEventListener('keydown', armer, true);
+})();
