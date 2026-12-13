@@ -938,7 +938,7 @@ async function cliMesRdv() {
       ${r.mode_paiement === 'wero' && r.paiement_statut === 'a_payer' && ['confirmee', 'terminee'].includes(r.statut) && typeof payerWero === 'function'
         ? `<button class="btn" style="margin:8px 0" onclick="payerWero('${r.id}')">📱 Payer ${fmtPrix(r.prix, r.devise)} avec Wero</button>` : ''}
       ${r.mode_paiement === 'carte' && r.paiement_statut === 'a_payer' && r.statut === 'confirmee' && typeof payerRdv === 'function'
-        ? `<button class="btn" style="margin:8px 0" onclick="payerRdv('${r.id}')">💳 Payer ${fmtPrix(r.prix, r.devise)}</button>` : ''}
+        ? `<button class="btn" style="margin:8px 0" onclick="payerRdv('${r.id}', ${Number(r.prix) || 0}, '${esc(r.devise || '')}')">💳 Payer ${fmtPrix(r.prix, r.devise)}</button>` : ''}
       ${typeof boutonAgenda === 'function' ? boutonAgenda(r, 'Mouss · ' + titre.replace(/<[^>]+>/g, '')) : ''}
       ${actif(r) ? `
         ${typeof ouvrirConversation === 'function'
