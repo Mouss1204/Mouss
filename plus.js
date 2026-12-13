@@ -162,30 +162,34 @@ function vitrine() {
   menu(null);
   $('btnSortie').style.display = 'none';
   _accueilVu = true;
+  const univ = typeof UNIVERS !== 'undefined' ? UNIVERS : {};
   afficher(`
     <div class="vitrine">
-      <div id="heroMouss" class="centre">
-        <div class="heroTexte">
-          <h1>MOUSS</h1>
-          <p class="accroche">Le luxe d'un salon privé, chez vous.<br>Coiffure, ongles, cils, maquillage : toutes les textures, partout dans le monde.</p>
-        </div>
+      <div class="centre" style="padding-top:18px">
+        <h1>MOUSS</h1>
+        <p class="doux accroche">Le luxe d'un salon privé, chez vous.<br>Coiffure, ongles, cils, maquillage : toutes les textures, partout dans le monde.</p>
       </div>
       <div class="cta">
         <button class="btn" onclick="vitrineInscription('client')">Je suis cliente · Réserver</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Proposer mes prestations</button>
         <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
       </div>
+      <div class="sous">Qui est Mouss ?</div>
+      <div class="carte"><p class="doux">Mouss réunit les clientes et les pros de la beauté : coiffeuses, prothésistes ongulaires, maquilleuses, barbiers… <b style="color:var(--or)">À domicile ou en salon</b>, tu choisis ton pro avec ses photos, ses avis et ses prix affichés à l'avance, puis tu réserves en quelques secondes. Paiement sécurisé, pros à l'identité vérifiée.</p></div>
+      <div class="sous">Nos univers</div>
+      <p class="fourchette" style="margin:-4px 0 8px">Touche un univers pour le découvrir.</p>
+      ${Object.entries(univ).map(([k, u]) => `
+        <div class="carte univers" style="cursor:pointer" onclick="vitrineUnivers('${k}')">
+          <div style="display:flex;align-items:center;gap:8px"><div style="flex:1"><h3>${esc(u.nom)}</h3><p class="doux">${esc(u.texte)}</p></div>
+            <span id="fl-${k}" style="color:var(--or);font-size:1.3rem;transition:transform .2s">›</span></div>
+          <div id="vu-${k}" style="display:none"></div>
+        </div>`).join('')}
       <div class="sous">Comment ça marche</div>
       <div class="etapes">
         <div class="etape"><b>1</b><p class="doux">Choisis ta prestation et ton pro près de chez toi : photos, avis et prix affichés.</p></div>
         <div class="etape"><b>2</b><p class="doux">Réserve un créneau en quelques secondes, à domicile ou en salon.</p></div>
         <div class="etape"><b>3</b><p class="doux">Tu paies sur place ou par carte, puis tu laisses ton avis.</p></div>
       </div>
-      <div class="sous">Nos prestations</div>
-      <p class="doux" style="font-size:.85rem;margin-bottom:8px">Découvre tout ce que tu peux réserver sur Mouss, avec les prix. Pas besoin de compte pour regarder.</p>
-      <input id="vitRech" type="search" placeholder="🔍 Box braids, ongles, barbe, maquillage…" oninput="vitrineFiltrer()" autocomplete="off">
-      <div id="vitUniv" style="display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none"></div>
-      <div id="vitListe"><p class="doux">Chargement des prestations…</p></div>
       <div id="vitrinePhotos"></div>
       <div class="cta" style="margin-top:22px">
         <button class="btn" onclick="vitrineInscription('client')">Créer mon compte gratuit · Réserver</button>
@@ -193,72 +197,31 @@ function vitrine() {
       </div>
       <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>
     </div>`);
-  const poserHero = url => { const h = $('heroMouss'); if (h) { h.style.backgroundImage = `linear-gradient(180deg, rgba(10,10,10,.25) 0%, rgba(10,10,10,.55) 55%, #0b0b0b 100%), url('${url}')`; h.classList.add('avecPhoto'); } };
-  const essai = new Image();
-  essai.onload = () => poserHero('accueil.jpg');
-  essai.onerror = () => db.rpc('vitrine_photos').then(({ data }) => { if (data && data[0]) poserHero(data[0].url); }, () => {});
-  essai.src = 'accueil.jpg';
   db.rpc('vitrine_photos').then(({ data }) => {
     const z = $('vitrinePhotos');
     if (!z || !data || !data.length) return;
     z.innerHTML = `<div class="sous">Dernières réalisations</div><div class="miniGal">${data.map(p =>
       `<img src="${esc(p.url_mini || p.url)}" alt="" loading="lazy" onclick="${p.lien ? `ficheProPublique('${esc(p.lien)}')` : `voirPhoto('${esc(p.url)}')`}">`).join('')}</div>`;
   });
-  db.rpc('catalogue_public').then(({ data, error }) => {
-    _vitCatalogue = (!error && Array.isArray(data)) ? data : [];
-    vitrineFiltrer();
-  });
+  db.rpc('catalogue_public').then(({ data, error }) => { _vitCatalogue = (!error && Array.isArray(data)) ? data : []; }, () => {});
 }
 
-// ---------- Catalogue public des prestations (visible sans compte) ----------
-let _vitCatalogue = [], _vitUnivers = '', _accueilVu = false;
-function vitrineChoisirUnivers(u) { _vitUnivers = _vitUnivers === u ? '' : u; vitrineFiltrer(); }
-function vitrineFiltrer() {
-  const z = $('vitListe'); if (!z) return;
-  const univ = typeof UNIVERS !== 'undefined' ? UNIVERS : {};
-  const sans = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const q = sans(($('vitRech') || {}).value || '').trim();
-  const presents = Object.keys(univ).filter(u => _vitCatalogue.some(p => p.univers === u));
-  const zu = $('vitUniv');
-  if (zu) zu.innerHTML = [`<button class="puce ${_vitUnivers ? '' : 'on'}" style="flex:none" onclick="_vitUnivers='';vitrineFiltrer()">Tout</button>`]
-    .concat(presents.map(u => `<button class="puce ${_vitUnivers === u ? 'on' : ''}" style="flex:none" onclick="vitrineChoisirUnivers('${u}')">${esc(univ[u].nom)}</button>`)).join('');
-  if (!_vitCatalogue.length) { z.innerHTML = '<p class="doux">Les prestations arrivent bientôt.</p>'; return; }
-  const liste = _vitCatalogue.filter(p => (!_vitUnivers || p.univers === _vitUnivers) &&
-    (!q || sans(p.nom + ' ' + p.categorie + ' ' + ((univ[p.univers] || {}).nom || '')).includes(q)));
-  if (!liste.length) { z.innerHTML = '<p class="doux">Aucune prestation trouvée. Essaie un autre mot.</p>'; return; }
-  const duree = m => m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '') : m + ' min';
-  const pub = typeof PUBLICS !== 'undefined' ? PUBLICS : {};
-  let html = '', n = 0;
-  for (const u of presents) {
-    const duU = liste.filter(p => p.univers === u);
-    if (!duU.length) continue;
-    const parCat = {};
-    duU.forEach(p => { (parCat[p.categorie || 'Prestations'] = parCat[p.categorie || 'Prestations'] || []).push(p); });
-    html += `<div class="jour" style="margin-top:14px">${esc(univ[u].nom)}</div>`;
-    for (const [cat, ps] of Object.entries(parCat)) {
-      const ouvert = q || n < 2; n++;
-      html += `<details class="bloc" ${ouvert ? 'open' : ''}><summary>${esc(cat)} · ${ps.length}</summary><div class="contenu">${ps.map(p => `
-        <div class="carte" style="margin:8px 0;cursor:pointer" onclick="vitrineReserver(${Number(p.id)})">
-          <div style="display:flex;gap:12px;align-items:center">
-            ${p.photo ? `<img src="${esc(p.photo)}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;flex-shrink:0;border-radius:8px">` : ''}
-            <div style="flex:1;min-width:0"><h3 style="margin:0;font-size:1rem">${esc(p.nom)}</h3>
-              <p class="doux" style="font-size:.82rem">${pub[p.public] ? esc(pub[p.public]) + ' · ' : ''}${duree(Number(p.duree) || 60)} · <b class="prix">dès ${fmtPrix(convertir(p.des))}</b></p>
-              ${Number(p.nb_pros) > 0 ? `<p class="fourchette" style="font-size:.75rem;color:var(--vert)">✦ ${Number(p.nb_pros)} pro${Number(p.nb_pros) > 1 ? 's' : ''} sur Mouss</p>` : ''}
-            </div>
-            <span style="color:var(--or);font-size:1.3rem">›</span>
-          </div>
-        </div>`).join('')}</div></details>`;
-    }
-  }
-  z.innerHTML = html;
-}
-function vitrineReserver(id) {
-  const p = _vitCatalogue.find(x => Number(x.id) === Number(id)) || {};
-  ouvrirModale(`
-    <h3 style="margin:0 0 6px">${esc(p.nom || 'Cette prestation')}</h3>
-    <p class="doux" style="margin-bottom:12px">Crée ton compte gratuit en 1 minute pour voir les pros près de chez toi, leurs photos, leurs avis et leurs créneaux libres.</p>
-    <button class="btn" onclick="fermerModale(); vitrineInscription('client')">Créer mon compte · Réserver</button>
-    <button class="lien" onclick="fermerModale(); ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>`);
+// ---------- Un univers s'ouvre : un aperçu (types de prestations), le reste après l'inscription ----------
+let _vitCatalogue = [], _accueilVu = false;
+function vitrineUnivers(k) {
+  const z = $('vu-' + k), fl = $('fl-' + k);
+  if (!z) return;
+  const ouvert = z.style.display !== 'none';
+  z.style.display = ouvert ? 'none' : 'block';
+  if (fl) fl.style.transform = ouvert ? '' : 'rotate(90deg)';
+  if (ouvert) return;
+  const cats = [...new Set(_vitCatalogue.filter(p => p.univers === k).map(p => p.categorie).filter(Boolean))].slice(0, 8);
+  const proposees = _vitCatalogue.filter(p => p.univers === k && Number(p.nb_pros) > 0).length;
+  z.innerHTML = `
+    ${cats.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px">${cats.map(c => `<span class="puce" style="cursor:default">${esc(c)}</span>`).join('')}</div>` : ''}
+    ${proposees ? `<p class="fourchette" style="color:var(--vert)">✦ Des pros proposent déjà ${proposees} prestation${proposees > 1 ? 's' : ''} dans cet univers.</p>` : ''}
+    <p class="doux" style="font-size:.85rem;margin:6px 0 10px">Crée ton compte gratuit pour voir les pros près de chez toi, leurs photos, leurs prix et leurs disponibilités.</p>
+    <button class="btn" style="margin:0" onclick="event.stopPropagation(); vitrineInscription('client')">Créer mon compte · Réserver</button>`;
 }
 
 function vitrineInscription(role) {
@@ -1810,15 +1773,6 @@ header .marque{display:flex;align-items:center;min-width:0}
   #btnRetourHaut{width:32px;height:32px;flex-basis:32px;margin-right:8px;font-size:1.4rem}
   header .slogan{letter-spacing:.12em}
 }`;
-  st.textContent += `
-#heroMouss{position:relative;margin:-24px -20px 18px;min-height:330px;display:flex;align-items:flex-end;justify-content:center;padding:0 22px 26px;
-  background:radial-gradient(ellipse at 50% 0%, rgba(201,164,76,.32), transparent 62%), radial-gradient(ellipse at 15% 85%, rgba(201,164,76,.14), transparent 55%), #0b0b0b;
-  background-size:cover;background-position:center 30%;border-bottom:1px solid rgba(201,164,76,.35);overflow:hidden}
-#heroMouss:not(.avecPhoto)::before{content:'';position:absolute;inset:0;opacity:.5;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 330'%3E%3Cg fill='none' stroke='%23c9a44c' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M120 40c-40 40-30 110 10 170s30 100-10 120'/%3E%3Cpath d='M150 30c-35 50-20 120 20 175s25 95-15 125'/%3E%3Cpath d='M180 25c-30 55-10 125 30 180s20 90-20 125'/%3E%3Cpath d='M210 25c-25 60 0 130 40 180s15 85-25 125'/%3E%3Cpath d='M240 30c-20 60 10 130 50 175s10 85-30 125'/%3E%3Cpath d='M270 40c-15 60 20 125 55 165s5 85-35 125'/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat}
-#heroMouss .heroTexte{position:relative;z-index:1}
-#heroMouss h1{text-shadow:0 2px 18px rgba(0,0,0,.8)}
-#heroMouss .accroche{color:#f3ead6;text-shadow:0 1px 10px rgba(0,0,0,.9);margin-top:10px}
-@media (min-width:768px){#heroMouss{min-height:420px;margin:-32px -28px 18px}}`;
   document.head.appendChild(st);
   const haut = document.getElementById('btnRetourHaut');
   const majHaut = () => { if (haut) haut.classList.toggle('visible', retourPossible()); };
