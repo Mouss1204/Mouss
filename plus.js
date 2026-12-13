@@ -170,7 +170,8 @@ function vitrine() {
         <p class="doux accroche">Le luxe d'un salon privé, chez vous.<br>Coiffure, ongles, cils, maquillage : toutes les textures, partout dans le monde.</p>
       </div>
       <div class="cta">
-        <button class="btn" onclick="vitrineInscription('client')">Je suis cliente · Réserver</button>
+        <button class="btn" onclick="reservationExpress()">⚡ Réservation express</button>
+        <p class="fourchette centre" style="margin:-4px 0 6px">Sans mot de passe : ton prénom, ton e-mail, un code, et c'est parti.</p>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Proposer mes prestations</button>
         <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
       </div>
@@ -191,7 +192,7 @@ function vitrine() {
         <div class="etape"><b>3</b><p class="doux">Tu paies sur place ou par carte, puis tu laisses ton avis.</p></div>
       </div>
       <div class="cta" style="margin-top:22px">
-        <button class="btn" onclick="vitrineInscription('client')">Créer mon compte gratuit · Réserver</button>
+        <button class="btn" onclick="reservationExpress()">⚡ Réservation express</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Rejoindre Mouss</button>
       </div>
       <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>
@@ -213,8 +214,8 @@ function vitrineUnivers(k) {
   z.innerHTML = `
     ${cats.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px">${cats.map(c => `<span class="puce" style="cursor:default">${esc(c)}</span>`).join('')}</div>` : ''}
     ${proposees ? `<p class="fourchette" style="color:var(--vert)">✦ Des pros proposent déjà ${proposees} prestation${proposees > 1 ? 's' : ''} dans cet univers.</p>` : ''}
-    <p class="doux" style="font-size:.85rem;margin:6px 0 10px">Crée ton compte gratuit pour voir les pros près de chez toi, leurs photos, leurs prix et leurs disponibilités.</p>
-    <button class="btn" style="margin:0" onclick="event.stopPropagation(); vitrineInscription('client')">Créer mon compte · Réserver</button>`;
+    <p class="doux" style="font-size:.85rem;margin:6px 0 10px">Réserve en express pour voir les pros près de chez toi, leurs photos, leurs prix et leurs disponibilités.</p>
+    <button class="btn" style="margin:0" onclick="event.stopPropagation(); reservationExpress()">⚡ Réservation express</button>`;
 }
 
 function vitrineInscription(role) {
@@ -274,7 +275,8 @@ async function ficheProPublique(lien, connecte) {
             ${p.photo_url ? `<img src="${esc(p.photo_url)}" alt="" style="width:64px;height:64px;object-fit:cover;flex-shrink:0" onclick="voirPhoto('${esc(p.photo_url)}')">` : ''}
             <div style="flex:1"><h3 style="margin:0">${esc(p.nom)}${p.perso ? ' <span class="badge" style="font-size:.6rem">création</span>' : ''}</h3>
               <p class="doux" style="font-size:.85rem">${p.duree >= 60 ? Math.floor(p.duree / 60) + 'h' + (p.duree % 60 ? String(p.duree % 60).padStart(2, '0') : '') : p.duree + ' min'} · <b class="prix">${p.selon_longueur ? 'dès ' : ''}${fmtPrix(prixDe(p), dv)}</b></p></div>
-            ${client ? `<button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="cliReserverChez('${f.id}', ${p.id})">Choisir</button>` : ''}
+            ${client ? `<button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="cliReserverChez('${f.id}', ${p.id})">Choisir</button>`
+              : !connecte ? `<button class="btn" style="width:auto;margin:0;padding:10px 12px" onclick="reservationExpress('${f.id}', ${p.id}, ${esc(JSON.stringify(p.nom || ''))})">Choisir</button>` : ''}
           </div>
           ${p.description || (p.options || []).length ? `<details style="margin-top:6px"><summary class="lien" style="cursor:pointer;font-size:.85rem">En savoir plus</summary>
             ${p.description ? `<p class="doux" style="font-size:.85rem;margin-top:6px">${esc(p.description)}</p>` : ''}
@@ -300,7 +302,8 @@ async function ficheProPublique(lien, connecte) {
       <button class="btn contour" onclick="voirDisponibilites('${esc(f.id)}', ${esc(JSON.stringify(f.nom || ''))})">📅 Disponibilités</button>
     </div>
     ${connecte ? '' : `
-      <button class="btn" onclick="vitrineInscription('client')">Réserver avec ${esc((f.nom || '').split(' ')[0] || 'ce pro')}</button>
+      <button class="btn" onclick="document.querySelector('#vue .sous') && document.querySelector('#vue .sous').scrollIntoView({ behavior: 'smooth' })">⚡ Réserver avec ${esc((f.nom || '').split(' ')[0] || 'ce pro')}</button>
+      <p class="fourchette centre" style="margin-top:-4px">Réservation express : choisis ta prestation, sans mot de passe.</p>
       <button class="lien" onclick="ecranConnexion('connexion')">J'ai déjà un compte · Se connecter</button>
       ${carteInstaller()}`}
     ${(f.photos || []).length && typeof galerieHtml === 'function' ? `<div class="jour">Réalisations</div>${galerieHtml(f.photos)}` : ''}
@@ -2056,4 +2059,83 @@ if (typeof ecranNotifs === 'function') {
     const b = $('btnMesMsg'); if (b && n) b.textContent = `💬 Mes messages (${n} non lu${n > 1 ? 's' : ''})`;
   };
   const bc = document.getElementById('btnCloche'); if (bc) bc.onclick = ecranNotifs;
+}
+
+
+
+// ---------- ⚡ Réservation express : sans mot de passe (prénom, téléphone, e-mail + code reçu par e-mail) ----------
+// Un compte cliente est créé en arrière-plan : rappels, messages et avis fonctionnent comme d'habitude.
+let _express = {};
+function lireExpress() { try { return JSON.parse(localStorage.getItem('mouss-express') || 'null'); } catch (e) { return null; } }
+function effacerExpress() { try { localStorage.removeItem('mouss-express'); } catch (e) {} }
+function reservationExpress(proId, prestationId, nomPresta) {
+  _express = { pro: proId || null, prestation: prestationId || null, nom: nomPresta || '' };
+  ouvrirModale(`
+    <h3 style="margin:0 0 4px">⚡ Réservation express</h3>
+    <p class="doux" style="font-size:.88rem;margin-bottom:6px">${nomPresta ? 'Pour <b style="color:var(--or)">' + esc(nomPresta) + '</b> · ' : ''}Pas de mot de passe : tu reçois un code par e-mail, et tu choisis ton créneau.</p>
+    <form onsubmit="expressEnvoyerCode(event)">
+      <label>Prénom et nom</label><input id="exNom" autocomplete="name" required maxlength="60">
+      <label>Téléphone</label><input id="exTel" type="tel" autocomplete="tel" required maxlength="20">
+      <label>E-mail</label><input id="exEmail" type="email" autocomplete="email" required>
+      <label style="display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:0;opacity:1;font-size:.88rem;margin-top:14px">
+        <input type="checkbox" id="exCgu" required style="width:20px;height:20px;flex:none;accent-color:var(--or)">
+        <span>J'accepte les <a href="conditions" target="_blank" style="color:var(--or)">conditions générales</a> de Mouss.</span></label>
+      <button class="btn" id="btnEx">Recevoir mon code</button>
+      <div class="msg" id="msgEx"></div>
+    </form>
+    <p class="fourchette centre">Déjà un compte ? <button class="lien" style="margin:0" onclick="fermerModale(); ecranConnexion('connexion')">Se connecter</button></p>`);
+}
+async function expressEnvoyerCode(e) {
+  if (e) e.preventDefault();
+  const nom = $('exNom').value.trim(), tel = $('exTel').value.trim(), email = $('exEmail').value.trim().toLowerCase();
+  if (nom.length < 2) return message('msgEx', 'Indique ton prénom.');
+  if (tel.replace(/\D/g, '').length < 8) return message('msgEx', 'Indique un numéro de téléphone valide.');
+  if (!$('exCgu').checked) return message('msgEx', 'Accepte les conditions générales pour continuer.');
+  const b = $('btnEx'); occupe(b, true, 'Envoi du code…');
+  const langue = (typeof langueActuelle === 'function' && langueActuelle()) || (navigator.language || 'fr').slice(0, 2);
+  const { error } = await db.auth.signInWithOtp({ email, options: {
+    shouldCreateUser: true, emailRedirectTo: location.origin + '/',
+    data: { nom, telephone: tel, pays: 'FR', langue: ['fr', 'en'].includes(langue) ? langue : 'fr', cgu_acceptees_le: new Date().toISOString(), express: true } } });
+  occupe(b, false, 'Recevoir mon code');
+  if (error) return message('msgEx', /rate|seconds|security/i.test(error.message || '') ? 'Patiente une minute avant de redemander un code.' : traduire(error));
+  _express.email = email;
+  try { localStorage.setItem('mouss-express', JSON.stringify({ pro: _express.pro, prestation: _express.prestation, le: Date.now() })); } catch (x) {}
+  ouvrirModale(`
+    <h3 style="margin:0 0 4px">📩 Ton code</h3>
+    <p class="doux" style="font-size:.88rem">Un code vient d'être envoyé à <b>${esc(email)}</b>. Regarde aussi dans les spams.</p>
+    <form onsubmit="expressValiderCode(event)">
+      <input id="exCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required
+        style="font-size:1.6rem;letter-spacing:.4em;text-align:center;margin-top:12px">
+      <button class="btn" id="btnExCode">Valider</button>
+      <div class="msg" id="msgExCode"></div>
+    </form>
+    <p class="fourchette centre">Pas reçu ? <button class="lien" style="margin:0" id="btnRenvoi" onclick="expressRenvoyer()" disabled>Renvoyer le code (60 s)</button></p>`);
+  let n = 60; const t = setInterval(() => { const r = $('btnRenvoi'); if (!r) return clearInterval(t); n--; if (n <= 0) { clearInterval(t); r.disabled = false; r.textContent = 'Renvoyer le code'; } else r.textContent = `Renvoyer le code (${n} s)`; }, 1000);
+}
+async function expressRenvoyer() {
+  const { error } = await db.auth.signInWithOtp({ email: _express.email, options: { shouldCreateUser: true } });
+  message('msgExCode', error ? traduire(error) : 'Nouveau code envoyé ✓', !error);
+}
+async function expressValiderCode(e) {
+  if (e) e.preventDefault();
+  const code = $('exCode').value.replace(/\D/g, '');
+  if (code.length < 6) return message('msgExCode', 'Le code contient 6 chiffres.');
+  const b = $('btnExCode'); occupe(b, true, 'Vérification…');
+  const { error } = await db.auth.verifyOtp({ email: _express.email, token: code, type: 'email' });
+  occupe(b, false, 'Valider');
+  if (error) return message('msgExCode', /expired|invalid/i.test(error.message || '') ? 'Code incorrect ou expiré. Vérifie le dernier e-mail reçu ou redemande un code.' : traduire(error));
+  fermerModale();
+  // La session s'ouvre : l'espace cliente se charge, puis on file vers la prestation choisie (voir cliReserver)
+}
+// À l'ouverture de l'espace cliente : si une réservation express est en cours, on va directement à la prestation
+if (typeof cliReserver === 'function') {
+  const _cliReserverBase = cliReserver;
+  cliReserver = function () {
+    const x = lireExpress();
+    if (x && Date.now() - (x.le || 0) < 3 * 3600000) {
+      effacerExpress();
+      if (x.pro && x.prestation && typeof cliReserverChez === 'function') return cliReserverChez(x.pro, x.prestation);
+    } else if (x) effacerExpress();
+    return _cliReserverBase.apply(this, arguments);
+  };
 }
