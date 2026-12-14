@@ -79,7 +79,7 @@ async function proPlanning() {
   const moi = etat.profil.id;
   const [rdv, nbPresta, nbHoraires, sanction, mesNotes, maVerif, monPf] = await Promise.all([
     db.from('reservations')
-      .select('id, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, options, prix_options, mode_paiement, paiement_statut, en_route_le, lieu, coiffeuse_id, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
+      .select('id, client_id, created_at, code_postal, debut, fin, prix, prix_prestation, prix_deplacement, prix_fourniture, distance_km, devise, adresse, ville, note, statut, longueur, couleur, fourniture_par_pro, arrivee_le, arrivee_distance_m, options, prix_options, mode_paiement, paiement_statut, en_route_le, lieu, coiffeuse_id, formule:formules(nom, remise_pct), prestation:prestations(nom, selon_longueur, fourniture), client:profiles!reservations_client_id_fkey(nom, telephone)')
       .eq('pro_id', moi).in('statut', ['en_attente', 'confirmee']).order('debut').limit(100),
     db.from('pro_prestations').select('prestation_id', { count: 'exact', head: true }).eq('pro_id', moi),
     db.from('disponibilites').select('id', { count: 'exact', head: true }).eq('pro_id', moi),
@@ -401,7 +401,10 @@ function carteRdvPro(r) {
     return `
       <div class="carte">
         <div style="display:flex;justify-content:space-between;gap:10px">
-          <h3>${fmtHeure(r.debut)} – ${fmtHeure(r.fin)}</h3>
+          <div>
+            <p style="margin:0;color:var(--or);font-weight:600">📅 ${dateLongue(r.debut)}</p>
+            <h3 style="margin:2px 0 0">${fmtHeure(r.debut)} – ${fmtHeure(r.fin)} <span class="doux" style="font-size:.8rem;font-weight:400">(${dureeTexte(r.debut, r.fin)})</span></h3>
+          </div>
           <span class="statut-${r.statut}" style="font-size:.8rem">${r.statut === 'en_attente' ? 'À confirmer' : 'Confirmé'}</span>
         </div>
         <p style="margin-top:6px">${titre}</p>
@@ -414,14 +417,16 @@ function carteRdvPro(r) {
           ${(r.options || []).map(o => `<div><span>Option : ${esc(o.nom)}</span><span>${fmtPrix(o.prix, dv)}</span></div>`).join('')}
           <div style="color:var(--or);font-weight:600"><span>Total payé par la cliente</span><span>${fmtPrix(r.prix, dv)}</span></div>
         </div>
-        <p class="doux">${esc(r.client && r.client.nom)}${tel}</p>
+        <p style="margin:8px 0 0">👤 <b>${esc(r.client && r.client.nom)}</b>${tel}</p>
+        ${r.created_at ? `<p class="fourchette">🕓 Réservé le ${new Date(r.created_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${fmtHeure(r.created_at)}</p>` : ''}
+        ${r.client_id ? `<p class="fourchette" id="ic-${r.id}" data-client="${esc(r.client_id)}"></p>` : ''}
         ${r.mode_paiement === 'carte' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'orange'}" style="font-size:.85rem">💳 ${r.paiement_statut === 'paye' ? 'Payé par carte' : r.paiement_statut === 'rembourse' ? 'Remboursé à la cliente' : 'Paiement par carte (la cliente paie après ta confirmation)'}</p>`
           : r.mode_paiement === 'wero' ? `<p class="${r.paiement_statut === 'paye' ? 'vert' : 'orange'}" style="font-size:.85rem">📱 ${r.paiement_statut === 'paye' ? 'Payé par Wero ✓' : r.paiement_statut === 'declare' ? 'La cliente dit avoir payé par Wero : vérifie ton compte' : 'Paiement Wero (la cliente paie après ta confirmation)'}</p>
             ${r.paiement_statut !== 'paye' && ['confirmee', 'terminee'].includes(r.statut) && typeof confirmerWero === 'function' ? `<button class="btn contour" style="margin:6px 0" onclick="confirmerWero('${r.id}')">✓ Paiement Wero reçu</button>` : ''}`
           : `<p class="doux" style="font-size:.8rem">💶 Paiement en espèces</p>`}
         ${r.en_route_le && !r.arrivee_le ? `<p class="doux" style="font-size:.85rem">🚗 En route depuis ${fmtHeure(r.en_route_le)}</p>` : ''}
         ${r.arrivee_le ? `<p class="vert" style="font-size:.85rem">📍 Arrivée signalée à ${fmtHeure(r.arrivee_le)}${r.arrivee_distance_m != null ? ' (à ' + r.arrivee_distance_m + ' m)' : ''}</p>` : ''}
-        ${r.lieu === 'salon' ? `<p class="doux">💈 <b>Au salon</b> : la cliente vient chez toi</p>` : `<p class="doux">🏠 ${esc(r.adresse)}${r.ville ? ', ' + esc(r.ville) : ''}</p>`}
+        ${r.lieu === 'salon' ? `<p class="doux">💈 <b>Au salon</b> : la cliente vient chez toi</p>` : `<p class="doux">🏠 ${[esc(r.adresse || ''), [esc(r.code_postal || ''), esc(r.ville || '')].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</p>`}
         ${r.note ? `<p class="doux" style="font-style:italic">« ${esc(r.note)} »</p>` : ''}
         <div class="actions">
           ${r.statut === 'en_attente' ? `<button class="btn" onclick="proStatut('${r.id}','confirmee')">Confirmer</button>` : ''}
@@ -1208,3 +1213,38 @@ function rendreMois() {
     <div class="calLeg"><span><i style="background:var(--or)"></i>rendez-vous confirmé</span><span><i style="background:var(--orange)"></i>à confirmer</span><span><i style="background:#888"></i>créneau bloqué</span><span>· ${total} RDV ce mois</span></div>
   </div>`;
 }
+
+
+// ---------- Infos de la réservation pour le pro : date en toutes lettres, durée, sérieux de la cliente ----------
+function dateLongue(iso) {
+  const t = new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function dureeTexte(debut, fin) {
+  const m = Math.round((new Date(fin) - new Date(debut)) / 60000);
+  if (!(m > 0)) return '';
+  return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '') : m + ' min';
+}
+// La fiche « confiance » de la cliente (cliente depuis, rendez-vous honorés, absences), chargée à l'affichage
+const _infosCliente = {};
+async function remplirInfosClientes() {
+  const zones = [...document.querySelectorAll('[id^="ic-"][data-client]')].filter(z => !z.dataset.ok);
+  for (const z of zones) {
+    z.dataset.ok = '1';
+    const id = z.dataset.client;
+    if (!_infosCliente[id]) _infosCliente[id] = db.rpc('infos_cliente', { p_client: id }).then(x => x.data, () => null);
+    const d = await _infosCliente[id];
+    if (!d || !z.isConnected) continue;
+    const depuis = d.inscrite_le ? new Date(d.inscrite_le).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
+    const bouts = [
+      depuis ? `Cliente Mouss depuis ${depuis}` : '',
+      `${Number(d.honores)} rendez-vous honoré${Number(d.honores) > 1 ? 's' : ''}` + (Number(d.chez_moi) ? ` (dont ${Number(d.chez_moi)} chez toi)` : ''),
+      Number(d.absences) ? `<b style="color:var(--rouge)">⚠ ${Number(d.absences)} absence${Number(d.absences) > 1 ? 's' : ''}</b>` : '✓ aucune absence',
+      Number(d.annules) ? `${Number(d.annules)} annulation${Number(d.annules) > 1 ? 's' : ''}` : ''
+    ].filter(Boolean);
+    z.innerHTML = '⭐ ' + bouts.join(' · ');
+    if (!Number(d.honores) && !Number(d.absences)) z.innerHTML += ' · <span style="color:var(--or)">Nouvelle cliente</span>';
+  }
+}
+new MutationObserver(() => { if (document.querySelector('[id^="ic-"][data-client]:not([data-ok])')) remplirInfosClientes(); })
+  .observe(document.getElementById('vue') || document.body, { childList: true, subtree: true });
