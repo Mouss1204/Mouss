@@ -89,6 +89,7 @@ async function geocoderAdresse(texte) {
       lon: f.geometry.coordinates[0],
       ville: p.city || p.town || p.village || p.name || null,
       region: p.state || null,
+      code_postal: p.postcode || null,
       pays: p.countrycode || null
     };
   } catch (e) {
@@ -673,8 +674,12 @@ function cliCreneaux(proId) {
     <div id="zoneAdrClient" style="${resa.ouSalon ? 'display:none' : ''}">
     <label>Adresse du rendez-vous</label>
     <input type="text" id="cAdr" placeholder="Numéro et rue" value="${esc(moi.adresse)}" onchange="cliCalculerDeplacement()">
-    <label>Ville (et pays si besoin)</label>
-    <input type="text" id="cVille" placeholder="Ex : Paris" value="${esc(moi.ville)}" onchange="cliCalculerDeplacement()">
+    <div style="display:flex;gap:10px">
+      <div style="flex:0 0 34%"><label>Code postal</label>
+        <input type="text" id="cCp" inputmode="numeric" autocomplete="postal-code" maxlength="12" placeholder="75011" value="${esc(moi.code_postal || '')}"></div>
+      <div style="flex:1"><label>Ville (et pays si besoin)</label>
+        <input type="text" id="cVille" placeholder="Ex : Paris" value="${esc(moi.ville)}" onchange="cliCalculerDeplacement()"></div>
+    </div>
     </div>
     <div class="total"><span>Total</span><span class="prix" id="cTotal">${fmtPrix(prixTotal(), resa.pro.devise)}</span></div>
     <p class="doux" id="cTotalInfo" style="font-size:.8rem;margin-top:-6px"></p>
@@ -766,8 +771,11 @@ async function cliCalculerDeplacement() {
   const ville = $('cVille').value.trim();
   if (!ville) { resa.lieu = null; return; }
   $('cTotalInfo').textContent = 'Calcul du total…';
-  const geo = await geocoderAdresse(adr ? adr + ', ' + ville : ville);
+  const cpSaisi = $('cCp') ? $('cCp').value.trim() : '';
+  const geo = await geocoderAdresse([adr, [cpSaisi, ville].filter(Boolean).join(' ')].filter(Boolean).join(', '));
+  if ($('cCp') && !cpSaisi && geo && geo.code_postal) $('cCp').value = geo.code_postal;
   resa.lieu = {
+    code_postal: cpSaisi || (geo && geo.code_postal) || null,
     adresse: adr,
     ville: geo && geo.ville ? geo.ville : ville,
     region: geo ? geo.region : null,
@@ -905,6 +913,7 @@ async function cliConfirmer() {
     client_id: etat.profil.id, pro_id: resa.pro.id, prestation_id: resa.prestation.id,
     formule_id: resa.formule ? resa.formule.id : null,
     debut, fin, adresse: resa.lieu.adresse, ville: resa.lieu.ville, region: resa.lieu.region,
+    code_postal: resa.ouSalon ? (resa.pro.salon_cp || null) : (($('cCp') && $('cCp').value.trim()) || resa.lieu.code_postal || null),
     lat: resa.lieu.lat, lon: resa.lieu.lon, note: note || null, longueur: resa.longueur,
     couleur: resa.couleur, fourniture_par_pro: resa.fourniture,
     options: resa.options && resa.options.length ? resa.options : null,
@@ -923,7 +932,8 @@ async function cliConfirmer() {
   }
   if (!resa.ouSalon) {
     const r = await db.from('profiles').update({
-      adresse: resa.lieu.adresse, ville: resa.lieu.ville, region: resa.lieu.region, lat: resa.lieu.lat, lon: resa.lieu.lon
+      adresse: resa.lieu.adresse, ville: resa.lieu.ville, region: resa.lieu.region, lat: resa.lieu.lat, lon: resa.lieu.lon,
+      ...((($('cCp') && $('cCp').value.trim()) || resa.lieu.code_postal) ? { code_postal: ($('cCp') && $('cCp').value.trim()) || resa.lieu.code_postal } : {})
     }).eq('id', etat.profil.id).select().single();
     if (r.data) etat.profil = r.data;
   }
