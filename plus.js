@@ -2290,3 +2290,131 @@ if (typeof ecranConnexion === 'function') {
     return r;
   };
 }
+
+
+// ---------- 📩 Contacter Mouss : clientes et pros écrivent à l'équipe, l'admin répond ----------
+const SUJETS_CONTACT = {
+  client: ['Question sur une réservation', 'Paiement ou remboursement', 'Problème avec un pro', 'Mon compte', 'Suggestion', 'Autre'],
+  pro: ['Mon compte pro', 'Porte-monnaie ou commission', 'Problème avec une cliente', 'Vérification d\'identité', 'Suggestion', 'Autre']
+};
+async function contacterMouss() {
+  activerMenu(null);
+  chargement();
+  const role = etat.profil && etat.profil.role === 'pro' ? 'pro' : 'client';
+  const { data, error } = await db.from('contacts_admin').select('*').eq('auteur_id', etat.profil.id).order('created_at', { ascending: false }).limit(30);
+  const msgs = error ? [] : (data || []);
+  afficher(`
+    <h2>📩 Contacter Mouss</h2>
+    <p class="doux" style="font-size:.88rem;margin-bottom:6px">Une question, un souci, une idée ? L'équipe Mouss te répond ici, et tu reçois une notification 🔔.</p>
+    <form onsubmit="envoyerContact(event)">
+      <label>Sujet</label>
+      <select id="ctSujet" required><option value="">Choisis…</option>${SUJETS_CONTACT[role].map(s => `<option>${esc(s)}</option>`).join('')}</select>
+      <label>Ton message</label>
+      <textarea id="ctMessage" rows="6" maxlength="3000" required placeholder="Explique-nous en quelques mots. Si c'est pour un rendez-vous, indique la date et le nom du pro ou de la cliente."></textarea>
+      <button class="btn" id="btnCt">Envoyer</button>
+      <div class="msg" id="msgCt"></div>
+    </form>
+    <p class="fourchette">Tu peux aussi écrire à <a href="mailto:${esc((typeof CONFIG !== 'undefined' && CONFIG.contactEmail) || 'contact@moussbeauty.fr')}" style="color:var(--or)">${esc((typeof CONFIG !== 'undefined' && CONFIG.contactEmail) || 'contact@moussbeauty.fr')}</a>.</p>
+    ${msgs.length ? `<div class="sous" style="margin-top:20px">Mes messages</div>${msgs.map(m => `
+      <div class="carte" style="border-left-color:${m.reponse ? 'var(--vert)' : 'var(--or)'}">
+        <p class="fourchette">${new Date(m.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })} · ${esc(m.sujet)}</p>
+        <p class="doux" style="white-space:pre-wrap;margin:4px 0">${esc(m.message)}</p>
+        ${m.reponse ? `<div style="border-top:1px solid #333;margin-top:8px;padding-top:8px"><p class="fourchette" style="color:var(--vert)">✓ Réponse de l'équipe Mouss · ${new Date(m.repondu_le).toLocaleDateString('fr-FR')}</p>
+          <p style="white-space:pre-wrap;margin:4px 0">${esc(m.reponse)}</p></div>`
+          : `<p class="fourchette">${m.statut === 'traite' ? '✓ Traité' : '⏳ En attente de réponse'}</p>`}
+      </div>`).join('')}` : ''}`);
+}
+async function envoyerContact(e) {
+  if (e) e.preventDefault();
+  const sujet = $('ctSujet').value, texte = $('ctMessage').value.trim();
+  if (!sujet) return message('msgCt', 'Choisis un sujet.');
+  if (texte.length < 5) return message('msgCt', 'Écris ton message.');
+  const b = $('btnCt'); occupe(b, true, 'Envoi…');
+  const { error } = await db.rpc('contacter_admin', { p_sujet: sujet, p_message: texte });
+  occupe(b, false, 'Envoyer');
+  if (error) return message('msgCt', traduire(error));
+  await contacterMouss();
+  message('msgCt', 'Message envoyé ✓ Nous te répondons au plus vite.', true);
+}
+
+// Admin : messages reçus
+let _ctOnglet = 'nouveau';
+async function admContacts(statut) {
+  if (statut) _ctOnglet = statut;
+  activerMenu('tableau');
+  chargement();
+  const { data, error } = await db.rpc('admin_contacts', { p_statut: _ctOnglet });
+  if (error) return erreurEcran(error);
+  window._contacts = data || [];
+  afficher(`
+    <h2>📩 Messages reçus</h2>
+    <div class="actions" style="margin-bottom:10px">
+      <button class="btn ${_ctOnglet === 'nouveau' ? '' : 'contour'}" onclick="admContacts('nouveau')">À traiter</button>
+      <button class="btn ${_ctOnglet === 'traite' ? '' : 'contour'}" onclick="admContacts('traite')">Traités</button>
+    </div>
+    ${window._contacts.length ? window._contacts.map((c, i) => `
+      <div class="carte" style="border-left-color:${c.statut === 'nouveau' ? 'var(--orange)' : 'var(--vert)'}">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <h3 style="margin:0">${esc(c.nom || 'Compte supprimé')} <span class="badge">${esc(c.role === 'pro' ? 'PRO' : 'CLIENTE')}</span></h3>
+          <span class="fourchette">${new Date(c.created_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
+        ${c.email ? `<p class="fourchette"><a href="mailto:${esc(c.email)}" style="color:var(--or)">${esc(c.email)}</a>${c.auteur_id ? ` · <button class="lien" style="margin:0;font-size:.8rem" onclick="admProfil('${esc(c.auteur_id)}')">Voir le compte</button>` : ''}</p>` : ''}
+        <p style="margin:8px 0 4px"><b>${esc(c.sujet)}</b></p>
+        <p class="doux" style="white-space:pre-wrap">${esc(c.message)}</p>
+        ${c.reponse ? `<div style="border-top:1px solid #333;margin-top:8px;padding-top:8px"><p class="fourchette" style="color:var(--vert)">✓ Ta réponse · ${new Date(c.repondu_le).toLocaleDateString('fr-FR')}</p><p style="white-space:pre-wrap">${esc(c.reponse)}</p></div>` : `
+        <textarea id="rep-${i}" rows="3" maxlength="3000" placeholder="Ta réponse (envoyée en notification)…" style="margin-top:8px"></textarea>
+        <div class="actions"><button class="btn" onclick="admRepondreContact(${i})">Répondre</button>
+          <button class="btn contour" onclick="admClasserContact(${i})">Classer sans répondre</button></div>
+        <div class="msg" id="msgRep-${i}"></div>`}
+      </div>`).join('') : `<p class="doux">${_ctOnglet === 'nouveau' ? 'Aucun message à traiter 🎉' : 'Aucun message traité.'}</p>`}`);
+}
+async function admRepondreContact(i) {
+  const c = window._contacts[i], t = ($('rep-' + i).value || '').trim();
+  if (t.length < 2) return message('msgRep-' + i, 'Écris ta réponse.');
+  const { error } = await db.rpc('repondre_contact', { p_id: c.id, p_reponse: t });
+  if (error) return message('msgRep-' + i, traduire(error));
+  admContacts();
+}
+async function admClasserContact(i) {
+  const { error } = await db.rpc('classer_contact', { p_id: window._contacts[i].id });
+  if (error) return message('msgRep-' + i, traduire(error));
+  admContacts();
+}
+
+// Accès : carte dans le Profil (clientes et pros), carte dans le Tableau admin, notifications 📩
+if (typeof ICONES_NOTIF !== 'undefined') ICONES_NOTIF.contact = '📩';
+if (typeof allerNotif === 'function') {
+  const _allerNotifContact = allerNotif;
+  allerNotif = function (n) {
+    if (n && n.type === 'contact') return etat.profil.role === 'admin' ? admContacts('nouveau') : contacterMouss();
+    return _allerNotifContact(n);
+  };
+}
+if (typeof ecranProfil === 'function') {
+  const _ecranProfilContact = ecranProfil;
+  ecranProfil = async function () {
+    const r = await _ecranProfilContact.apply(this, arguments);
+    const v = $('vue');
+    if (v && !$('carteContact') && etat.profil && etat.profil.role !== 'admin') {
+      const avant = $('carteQuitter') || null;
+      const html = `<div class="carte choix" id="carteContact" style="margin-top:14px" onclick="contacterMouss()">
+        <h3>📩 Contacter l'équipe Mouss</h3><p class="doux" style="font-size:.85rem">Une question, un souci, une idée : écris-nous, on te répond ici.</p></div>`;
+      if (avant) avant.insertAdjacentHTML('beforebegin', html); else v.insertAdjacentHTML('beforeend', html);
+    }
+    return r;
+  };
+}
+if (typeof admTableau === 'function') {
+  const _admTableauContact = admTableau;
+  admTableau = async function () {
+    const r = await _admTableauContact.apply(this, arguments);
+    const v = $('vue'), h = v && v.querySelector('.stats');
+    if (h && !$('carteContactsAdm')) {
+      h.insertAdjacentHTML('afterend', `<div class="carte choix" id="carteContactsAdm" onclick="admContacts('nouveau')" style="border-left-color:var(--orange)">
+        <h3>📩 Messages reçus <span id="nbContacts"></span></h3><p class="doux">Les questions des clientes et des pros : réponds en un clic</p></div>`);
+      const { data } = await db.from('contacts_admin').select('id', { count: 'exact', head: true }).eq('statut', 'nouveau').then(x => ({ data: x.count }), () => ({ data: 0 }));
+      const z = $('nbContacts'); if (z && data) z.innerHTML = `<span class="badge" style="background:var(--rouge);border-color:var(--rouge);color:#fff">${data}</span>`;
+    }
+    return r;
+  };
+}
