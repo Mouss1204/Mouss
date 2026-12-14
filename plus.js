@@ -120,12 +120,17 @@ addEventListener('appinstalled', () => { const c = $('carteInstall'); if (c) c.r
 // ---------- Page d'accueil (visiteurs non connectés) ----------
 const _ecranConnexionBase = ecranConnexion;
 ecranConnexion = function (onglet) {
-  // Premier écran d'un visiteur : la fiche du pro (lien ?pro=) ou la vitrine avec toutes les prestations
+  // Juste après une déconnexion : toujours la page d'accueil
+  if (!onglet && window._apresDeconnexion) { window._apresDeconnexion = false; _accueilVu = true; return vitrine(); }
+  // Premier écran d'un visiteur : la fiche du pro (lien ?pro=), sinon
+  // - appareil déjà connecté à Mouss auparavant → directement la connexion
+  // - nouvel appareil → la page d'accueil
   if (!onglet && !_accueilVu) {
     _accueilVu = true;
-    let parrain = null; try { parrain = localStorage.getItem('mouss-parrain'); } catch (e) {}
+    let parrain = null, connu = false;
+    try { parrain = localStorage.getItem('mouss-parrain'); connu = localStorage.getItem('mouss-deja-connecte') === '1'; } catch (e) {}
     if (_ficheLien) return ficheProPublique(_ficheLien);
-    if (!parrain) return vitrine();
+    if (!parrain && !connu) return vitrine();
   }
   // Sinon : inscription si on arrive par un lien, sinon connexion
   const ong = onglet || (_ficheLien || (function () { try { return localStorage.getItem('mouss-parrain'); } catch (e) { return null; } })() ? 'inscription' : 'connexion');
@@ -196,7 +201,8 @@ function vitrine() {
         <button class="btn" onclick="reservationExpress()">⚡ Réservation express</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Rejoindre Mouss</button>
       </div>
-      <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>
+      <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a>
+        · <button class="lien" style="margin:0;font-size:.8rem;color:var(--gris)" onclick="quitterMouss()">⏻ Quitter</button></div>
     </div>`);
   db.rpc('catalogue_public').then(({ data, error }) => { _vitCatalogue = (!error && Array.isArray(data)) ? data : []; }, () => {});
 }
@@ -727,23 +733,24 @@ async function admCarteOffre(id) {
   if (!pr || pr.role !== 'pro' || !$('vue')) return;
   const { data: o, error } = await db.rpc('admin_voir_offre', { p_pro: id });
   if (error || !o || !$('vue')) return;
-  const date = o.jusqu ? new Date(o.jusqu) : null;
-  const txt = { attente: "Pas encore commencée : démarre à sa 1re cliente.", active: `Commission offerte jusqu'au ${date ? date.toLocaleDateString('fr-FR') : ''}.`,
-    finie: `Terminée le ${date ? date.toLocaleDateString('fr-FR') : ''}.`, deja_utilisee: "Pas droit : numéro de téléphone déjà utilisé pour l'offre." }[o.statut] || '';
-  const val = date && o.statut === 'active' ? new Date(date.getTime() - 86400000).toISOString().slice(0, 10) : '';
-  $('vue').insertAdjacentHTML('beforeend', `<div class="carte"><h3>🎁 Offre 3 mois sans commission</h3>
+  const reste = Math.max(0, Number(o.offertes || 0) - Number(o.utilisees || 0));
+  const txt = { attente: 'Pas encore commencée : ses 3 premières clientes seront sans commission.',
+    active: `${o.utilisees} cliente(s) offerte(s) utilisée(s) sur ${o.offertes} · il en reste ${reste}.`,
+    finie: `Terminée : ${o.utilisees} cliente(s) offerte(s) utilisée(s).`,
+    deja_utilisee: "Pas droit : numéro de téléphone déjà utilisé pour l'offre." }[o.statut] || '';
+  $('vue').insertAdjacentHTML('beforeend', `<div class="carte"><h3>🎁 Clientes sans commission</h3>
     <p class="doux">${txt}</p>
-    <label>Offerte jusqu'au (inclus)</label><input type="date" id="admOffreFin" value="${val}">
+    <label>Clientes offertes restantes</label><input type="number" id="admOffreNb" min="0" max="50" value="${o.statut === 'attente' ? 3 : reste}">
     <div class="actions"><button class="btn" onclick="admEnregistrerOffre('${id}')">Enregistrer</button>
       <button class="btn contour" onclick="admEnregistrerOffre('${id}', true)">Arrêter l'offre</button></div>
     <div class="msg" id="msgOffre"></div></div>`);
 }
 async function admEnregistrerOffre(id, arreter) {
-  const fin = arreter ? null : $('admOffreFin').value;
-  if (!arreter && !fin) return message('msgOffre', 'Choisis une date.');
-  const { error } = await db.rpc('admin_offre_pro', { p_pro: id, p_jusqu: fin });
+  const nb = arreter ? 0 : parseInt($('admOffreNb').value, 10);
+  if (!arreter && (isNaN(nb) || nb < 0 || nb > 50)) return message('msgOffre', 'Choisis un nombre entre 0 et 50.');
+  const { error } = await db.rpc('admin_offre_pro', { p_pro: id, p_restantes: nb });
   if (error) return message('msgOffre', traduire(error));
-  message('msgOffre', arreter ? 'Offre arrêtée ✓' : 'Offre enregistrée ✓', true);
+  message('msgOffre', arreter || !nb ? 'Offre arrêtée ✓' : `${nb} cliente(s) offerte(s) ✓`, true);
 }
 
 // ---------- Admin : profil complet d'un compte ----------
@@ -1818,6 +1825,41 @@ header .marque{display:flex;align-items:center;min-width:0}
   });
   addEventListener('pointerdown', empiler, true);
   addEventListener('keydown', e => { if (e.key !== 'Escape' && e.key !== 'Backspace') empiler(); }, true);
+
+  // ⏻ Quitter Mouss : on essaie de fermer ; si le téléphone refuse, écran « À bientôt »
+  // et toutes les marches sont retirées : le prochain appui sur retour ferme l'appli.
+  window.quitterMouss = function () {
+    if (!confirm('Quitter Mouss ?\n\nTu restes connecté : tu retrouveras tout en rouvrant l\'appli.')) return;
+    try { window.close(); } catch (e) {}
+    setTimeout(() => {
+      if (window.closed) return;
+      removeEventListener('pointerdown', empiler, true);
+      const fin = () => {
+        document.body.insertAdjacentHTML('beforeend', `<div id="ecranQuitter" style="position:fixed;inset:0;z-index:99999;background:#0b0b0b;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px">
+          <p style="font-family:'Playfair Display',Georgia,serif;font-size:2.4rem;color:#C9A44C;letter-spacing:.3em;margin:0">MOUSS</p>
+          <p style="color:#F3EBDD;font-size:1.2rem;margin:20px 0 6px">À bientôt ✨</p>
+          <p style="color:#9a9a9a;line-height:1.6;max-width:320px">Appuie sur le bouton <b style="color:#C9A44C">retour ‹</b> ou <b style="color:#C9A44C">accueil</b> de ton téléphone pour fermer Mouss.</p>
+          <button onclick="location.reload()" style="margin-top:26px;background:none;border:1px solid #C9A44C;color:#C9A44C;padding:12px 22px;letter-spacing:.15em;font-size:.8rem;cursor:pointer">REVENIR DANS MOUSS</button></div>`);
+      };
+      if (pile > 0) {
+        // on remonte au tout début de l'historique, sans afficher « Appuie encore… »
+        const n = pile; pile = 0; vidage = false;
+        const stop = e => { e.stopImmediatePropagation(); removeEventListener('popstate', stop, true); fin(); };
+        addEventListener('popstate', stop, true);
+        history.go(-n);
+      } else fin();
+    }, 350);
+  };
+})();
+
+// Bouton ⏻ dans la barre du haut quand Mouss est installée (appli sur l'écran d'accueil)
+(function () {
+  const installee = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (!installee) return;
+  const sortie = document.getElementById('btnSortie');
+  if (!sortie || document.getElementById('btnQuitter')) return;
+  sortie.insertAdjacentHTML('beforebegin', `<button id="btnQuitter" type="button" onclick="quitterMouss()" title="Quitter Mouss" aria-label="Quitter Mouss"
+    style="background:none;border:1px solid #444;color:var(--or);min-width:40px;height:36px;font-size:1.05rem;cursor:pointer">⏻</button>`);
 })();
 
 
@@ -2208,12 +2250,42 @@ if (typeof ecranProfil === 'function') {
   ecranProfil = async function () {
     const r = await _ecranProfilBase.apply(this, arguments);
     const v = $('vue');
+    if (v && !$('carteQuitter')) v.insertAdjacentHTML('beforeend', `<div class="carte" id="carteQuitter" style="margin-top:14px">
+        <h3>⏻ Quitter l'application</h3>
+        <p class="doux" style="font-size:.85rem">Ferme Mouss sans te déconnecter : tu retrouveras ton compte en la rouvrant.</p>
+        <button class="btn contour" onclick="quitterMouss()">⏻ Quitter Mouss</button></div>`);
     if (v && !$('carteMdp') && etat.session) {
       const express = etat.session.user && etat.session.user.user_metadata && etat.session.user.user_metadata.express;
       v.insertAdjacentHTML('beforeend', `<div class="carte" id="carteMdp" style="margin-top:14px">
         <h3>🔑 Mot de passe</h3>
         <p class="doux" style="font-size:.85rem">${express ? 'Ton compte a été créé avec la réservation express. Choisis un mot de passe si tu veux aussi te connecter avec.' : 'Change ton mot de passe quand tu veux.'} Sinon, tu peux toujours te connecter avec un code reçu par e-mail.</p>
         <button class="btn contour" onclick="choisirMotDePasse()">${express ? 'Choisir mon mot de passe' : 'Changer mon mot de passe'}</button></div>`);
+    }
+    return r;
+  };
+}
+
+
+// ---------- Écran d'arrivée : appareil déjà connu ou nouveau ----------
+// Un appareil où quelqu'un s'est déjà connecté est retenu (aucune donnée personnelle, juste « oui »).
+if (typeof changerSession === 'function') {
+  const _changerSessionBase = changerSession;
+  changerSession = function (session, forcer) {
+    try {
+      if (session) localStorage.setItem('mouss-deja-connecte', '1');
+      else if (etat.session) window._apresDeconnexion = true; // on vient de se déconnecter → accueil
+    } catch (e) {}
+    return _changerSessionBase.apply(this, arguments);
+  };
+}
+// Sur l'écran de connexion : un lien vers la page d'accueil
+if (typeof ecranConnexion === 'function') {
+  const _ecranConnexionAccueil = ecranConnexion;
+  ecranConnexion = function () {
+    const r = _ecranConnexionAccueil.apply(this, arguments);
+    const v = $('vue');
+    if (v && !v.querySelector('.vitrine') && !$('lienAccueil') && v.querySelector('form')) {
+      v.insertAdjacentHTML('beforeend', `<div class="centre" style="margin-top:18px"><button class="lien" id="lienAccueil" onclick="vitrine()">✨ Découvrir Mouss · page d'accueil</button></div>`);
     }
     return r;
   };
