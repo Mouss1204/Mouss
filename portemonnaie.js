@@ -19,9 +19,9 @@ async function monPortefeuille() {
     db.rpc('mon_offre')
   ]);
   const premium = !!(ab.data && ab.data.premium_jusqu && new Date(ab.data.premium_jusqu) > new Date());
-  // Offre de bienvenue : 'attente' (démarre à la 1re cliente), 'active' (jusqu'au…), 'finie', 'deja_utilisee'
+  // Offre de bienvenue : 'attente' (aucune cliente encore), 'active' (clientes offertes restantes), 'finie', 'deja_utilisee'
   const o = (of && !of.error && of.data) || null;
-  const offre = o && o.statut === 'active' && o.jusqu && new Date(o.jusqu) > new Date() ? new Date(o.jusqu) : null;
+  const offre = o && o.statut === 'active' ? Number(o.restantes || 0) : 0;
   const offreAttente = !!(o && o.statut === 'attente');
   const offreUtilisee = !!(o && o.statut === 'deja_utilisee');
   return { ok: !pf.error, solde: Number((pf.data || {}).solde || 0), ab: ab.data || null, premium, offre, offreAttente, offreUtilisee };
@@ -36,8 +36,8 @@ function blocPortefeuille(p) {
         <h3>👛 Porte-monnaie</h3>
         <span style="font-size:1.2rem;color:${bas ? 'var(--rouge)' : 'var(--or)'};font-weight:600">${fmtPrix(p.solde)}</span>
       </div>
-      ${p.offre ? `<p style="font-size:.85rem;color:var(--vert);margin:4px 0 0">🎁 Commission offerte jusqu'au ${p.offre.toLocaleDateString('fr-FR')}</p>` : ''}
-      ${p.offreAttente ? `<p style="font-size:.85rem;color:var(--vert);margin:4px 0 0">🎁 3 mois sans commission dès ta 1ʳᵉ cliente</p>` : ''}
+      ${p.offre ? `<p style="font-size:.85rem;color:var(--vert);margin:4px 0 0">🎁 Encore ${p.offre} cliente${p.offre > 1 ? 's' : ''} sans commission</p>` : ''}
+      ${p.offreAttente ? `<p style="font-size:.85rem;color:var(--vert);margin:4px 0 0">🎁 Tes 3 premières clientes sans commission</p>` : ''}
       <p class="doux" style="font-size:.85rem">${p.premium ? '✦ Formule Premium' : 'Formule Essentiel'}${p.solde < 0 ? ' · Solde négatif : recharge ton porte-monnaie' : bas ? ' · Pense à recharger ton porte-monnaie' : ''}</p>
     </div>`;
 }
@@ -76,13 +76,13 @@ async function proPortefeuille() {
 
     ${p.offre ? `<div class="carte" style="border-left-color:var(--vert)">
       <h3>🎁 Bienvenue chez Mouss</h3>
-      <p class="doux">Ta commission est <b>offerte (0 %)</b> pendant 3 mois, jusqu'au <b>${p.offre.toLocaleDateString('fr-FR')}</b>. Tu gardes 100 % de ce que tu gagnes. Tu seras prévenu 7 jours avant la fin.</p>
+      <p class="doux">Il te reste <b>${p.offre} cliente${p.offre > 1 ? 's' : ''} sans commission (0 %)</b> : tu gardes 100 % de ce que tu gagnes sur ${p.offre > 1 ? 'ces rendez-vous' : 'ce rendez-vous'}. Un rendez-vous offert puis annulé ne compte pas.</p>
     </div>` : ''}
     ${p.offreAttente ? `<div class="carte" style="border-left-color:var(--vert)">
       <h3>🎁 Bienvenue chez Mouss</h3>
-      <p class="doux">Tes <b>3 mois sans commission</b> commencent le jour où tu acceptes ta <b>première cliente</b>. Tu seras prévenu 7 jours avant la fin.</p>
+      <p class="doux">Tes <b>3 premières clientes</b> sont <b>sans commission (0 %)</b> : tu gardes 100 % de ce que tu gagnes sur tes 3 premiers rendez-vous acceptés.</p>
     </div>` : ''}
-    ${p.offreUtilisee ? `<p class="doux" style="font-size:.8rem">L'offre de bienvenue (3 mois sans commission) a déjà été utilisée avec ce numéro de téléphone.</p>` : ''}
+    ${p.offreUtilisee ? `<p class="doux" style="font-size:.8rem">L'offre de bienvenue (3 clientes sans commission) a déjà été utilisée avec ce numéro de téléphone.</p>` : ''}
     <div class="jour">Ma formule</div>
     <div class="carte" style="${!p.premium ? 'border-left-color:var(--vert)' : 'opacity:.85'}">
       <div style="display:flex;justify-content:space-between;gap:10px"><h3>Essentiel</h3>${!p.premium ? '<span class="badge" style="border-color:var(--vert);color:var(--vert)">Ta formule</span>' : ''}</div>
