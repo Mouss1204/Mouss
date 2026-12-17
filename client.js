@@ -563,7 +563,7 @@ async function cliChoisirPro() {
     ${!pros.length && totalPros ? `<div class="carte"><p class="doux">Aucun coiffeur dans un rayon de ${_rayon} km. Élargis la distance.</p></div>` : ''}
     ${pros.length
       ? `<p class="doux" style="margin-bottom:4px">Choisis ton coiffeur :</p>
-         <p class="fourchette" style="margin-bottom:12px">Classement : pros recommandés et <b>Premium</b> (abonnement payant à Mouss) en premier, puis distance et note. <a href="conditions.html#classement" target="_blank" style="color:var(--gris)">En savoir plus</a></p>` + pros.map(p => {
+         <p class="fourchette" style="margin-bottom:12px">Classement : pros recommandés et <b>Premium</b> (abonnement payant à Mouss) en premier, puis distance et note. <a href="/conditions#classement" target="_blank" style="color:var(--gris)">En savoir plus</a></p>` + pros.map(p => {
         const f = _prosListe[p.id];
         const affiche = (f.lieux || 'domicile') !== 'domicile' ? (f.lieux === 'les_deux' ? 'dès ' : '') + fmtPrix(f.prix, f.devise)
           : f.depEstime != null ? fmtPrix(f.prix + f.depEstime, f.devise) : 'dès ' + fmtPrix(f.prix, f.devise);
