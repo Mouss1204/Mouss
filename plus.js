@@ -201,7 +201,7 @@ function vitrine() {
         <button class="btn" onclick="reservationExpress()">⚡ Réservation express</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Rejoindre Mouss</button>
       </div>
-      <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a>
+      <div class="centre" style="margin-top:24px"><a href="/conditions" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a>
         · <button class="lien" style="margin:0;font-size:.8rem;color:var(--gris)" onclick="quitterMouss()">⏻ Quitter</button></div>
     </div>`);
   db.rpc('catalogue_public').then(({ data, error }) => { _vitCatalogue = (!error && Array.isArray(data)) ? data : []; }, () => {});
@@ -644,7 +644,7 @@ function blocInfoLocalisation() {
         <li>Elle est effacée 2 mois après le rendez-vous (1 an en cas de litige ou de fraude suspectée).</li>
         <li>Tu peux demander l'accès à ces données ou t'y opposer en écrivant à ${esc(CONFIG.contactEmail)}.</li>
       </ul>
-      <p class="fourchette">Détails dans les <a href="conditions.html#donnees" target="_blank" style="color:var(--or)">conditions générales</a> (article 8).</p>
+      <p class="fourchette">Détails dans les <a href="/conditions#donnees" target="_blank" style="color:var(--or)">conditions générales</a> (article 8).</p>
       <button class="btn" onclick="accepterInfoLocalisation()">J'ai compris</button>
     </div>`;
 }
