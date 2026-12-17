@@ -256,7 +256,7 @@ function ecranConnexion(onglet = 'connexion') {
     </div>
     ${onglet === 'connexion' ? formConnexion() : formInscription()}
     ${typeof afficherMesAppareils === 'function' ? (setTimeout(afficherMesAppareils, 0), '') : ''}
-    <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
+    <div class="centre" style="margin-top:24px"><a href="/conditions" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
 }
 
 function formConnexion() {
@@ -297,7 +297,7 @@ function formInscription() {
       <input type="password" id="mdp" autocomplete="new-password" minlength="8" required>
       <label style="display:flex;gap:10px;align-items:flex-start;text-transform:none;letter-spacing:0;opacity:1;font-size:.9rem;margin-top:16px">
         <input type="checkbox" id="cgu" required style="width:20px;height:20px;flex:none;accent-color:var(--or)">
-        <span>J'accepte les <a href="conditions.html" target="_blank" style="color:var(--or)">conditions générales</a> de Mouss.</span>
+        <span>J'accepte les <a href="/conditions" target="_blank" style="color:var(--or)">conditions générales</a> de Mouss.</span>
       </label>
       <button class="btn" id="btnGo">Créer mon compte</button>
       <div class="msg" id="msg"></div>
@@ -551,7 +551,7 @@ function ecranProfil() {
       <button class="btn contour" type="button" onclick="deconnexionPartout()">Me déconnecter de tous mes appareils</button>
       <button class="btn contour" type="button" onclick="ecranOubli()">Changer mon mot de passe</button>
     </div>
-    <div class="centre" style="margin-top:24px"><a href="conditions.html" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
+    <div class="centre" style="margin-top:24px"><a href="/conditions" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a></div>`);
 }
 
 async function enregistrerProfil(e) {
