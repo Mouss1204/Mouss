@@ -439,10 +439,19 @@ async function changerSession(session, forcer = false) {
     db.auth.updateUser({ data: { role_souhaite: null } });
   }
 
+  // Invité dans l'équipe Mouss par l'administrateur : on rejoint l'équipe à la première connexion
+  if (meta.equipe && data.role === 'client') {
+    const rj = await db.rpc('rejoindre_equipe');
+    if (!rj.error && rj.data) {
+      const p3 = await db.from('profiles').select('*').eq('id', session.user.id).single();
+      if (p3.data) { data.role = p3.data.role; etat.profil = p3.data; }
+    }
+  }
+
   if (meta.code_parrain && typeof appliquerParrainage === 'function') appliquerParrainage(meta.code_parrain);
   if (typeof demarrerNotifs === 'function') demarrerNotifs();
 
-  if (data.role === 'admin') {
+  if (roleAdmin(data.role)) {
     return typeof espaceAdmin === 'function' ? espaceAdmin() : espaceProvisoire('Administrateur');
   }
   if (data.role === 'pro') {
@@ -450,6 +459,10 @@ async function changerSession(session, forcer = false) {
   }
   return typeof espaceClient === 'function' ? espaceClient() : espaceProvisoire('Espace client');
 }
+
+// Administrateur principal ou membre de l'équipe Mouss
+function roleAdmin(r) { return r === 'admin' || r === 'equipe'; }
+function estEquipe() { return !!(etat.profil && etat.profil.role === 'equipe'); }
 
 function nettoyerAdresse() {
   try {
