@@ -22,7 +22,12 @@ const ADM_PUBLICS = { femme: 'Femme', homme: 'Homme', enfant: 'Enfant' };
 const ADM_STATUTS = { en_attente: 'En attente', confirmee: 'Confirmé', annulee: 'Annulé', terminee: 'Terminé' };
 
 function espaceAdmin() {
-  menu([
+  // Équipe Mouss : pas de catalogue, de commissions ni de réglages (réservés à l'administrateur principal)
+  const equipe = typeof estEquipe === 'function' && estEquipe();
+  menu(equipe ? [
+    { id: 'tableau', icone: '▦', texte: 'Tableau', action: admTableau },
+    { id: 'comptes', icone: '☺', texte: 'Comptes', action: admComptes }
+  ] : [
     { id: 'tableau', icone: '▦', texte: 'Tableau', action: admTableau },
     { id: 'comptes', icone: '☺', texte: 'Comptes', action: admComptes },
     { id: 'catalogue', icone: '✂', texte: 'Catalogue', action: admCatalogue },
@@ -195,7 +200,7 @@ function admListeComptes() {
       ${c.role === 'pro' && (c.adresse || c.code_postal) ? `<p class="doux" style="font-size:.8rem">📍 ${esc([c.adresse, [c.code_postal, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</p>` : ''}
       ${c.role === 'pro' ? admTexteSanction(c.id) : ''}
       <p class="doux" style="font-size:.75rem">Inscrit le ${dateFr(c.created_at)}${c.actif ? '' : ' · désactivé'}</p>
-      ${c.role === 'admin' ? '' : `
+      ${c.role === 'admin' || (c.role === 'equipe' && typeof estEquipe === 'function' && estEquipe()) ? '' : `
         <div class="actions">
           <button class="btn contour" onclick="admProfil('${c.id}')">👤 Voir le profil</button>
           <button class="btn contour" onclick="admEcrire('${c.id}')">✉ Écrire</button>
@@ -226,7 +231,7 @@ async function admActif(id, actif) {
 // Suppression définitive d'un compte (jamais le compte admin)
 async function admSupprimerCompte(id) {
   const c = _comptes.find(x => x.id === id);
-  if (!c || c.role === 'admin') return;
+  if (!c || c.role === 'admin' || (c.role === 'equipe' && typeof estEquipe === 'function' && estEquipe())) return;
   const nom = (c.nom || '').trim();
   const saisie = prompt(`Supprimer définitivement le compte de « ${nom || 'Sans nom'} » ?\n\nSes photos, documents et informations seront effacés. S'il a des réservations, son nom et ses coordonnées sont effacés mais les montants restent pour tes commissions.\n\nPour confirmer, tape son nom :`);
   if (saisie === null) return;
