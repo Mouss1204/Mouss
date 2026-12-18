@@ -20,7 +20,7 @@ function quitterConversation() {
   _conv = null;
   const role = etat.profil.role;
   if (role === 'pro' && typeof proPlanning === 'function') { activerMenu('planning'); return proPlanning(); }
-  if (role === 'admin' && typeof espaceAdmin === 'function') return espaceAdmin();
+  if (roleAdmin(role) && typeof espaceAdmin === 'function') return espaceAdmin();
   activerMenu('rdv');
   if (typeof cliMesRdv === 'function') cliMesRdv();
 }
