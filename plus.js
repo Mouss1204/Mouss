@@ -201,6 +201,10 @@ function vitrine() {
         <button class="btn" onclick="reservationExpress()">⚡ Réservation express</button>
         <button class="btn contour" onclick="vitrineInscription('pro')">Je suis pro · Rejoindre Mouss</button>
       </div>
+      <div class="centre" style="margin-top:26px;font-size:.85rem;line-height:1.9">
+        <p class="doux" style="margin:0 0 4px">📍 Mouss dans ta ville</p>
+        <a href="/coiffeuse-domicile-paris" style="color:var(--or);white-space:nowrap">Paris</a> · <a href="/coiffeuse-domicile-lyon" style="color:var(--or);white-space:nowrap">Lyon</a> · <a href="/coiffeuse-domicile-marseille" style="color:var(--or);white-space:nowrap">Marseille</a> · <a href="/coiffeuse-domicile-toulouse" style="color:var(--or);white-space:nowrap">Toulouse</a> · <a href="/coiffeuse-domicile-lille" style="color:var(--or);white-space:nowrap">Lille</a> · <a href="/coiffeuse-domicile-bordeaux" style="color:var(--or);white-space:nowrap">Bordeaux</a> · <a href="/coiffeuse-domicile-nice" style="color:var(--or);white-space:nowrap">Nice</a> · <a href="/coiffeuse-domicile-nantes" style="color:var(--or);white-space:nowrap">Nantes</a> · <a href="/coiffeuse-domicile-strasbourg" style="color:var(--or);white-space:nowrap">Strasbourg</a>
+      </div>
       <div class="centre" style="margin-top:24px"><a href="/conditions" target="_blank" style="color:var(--gris);font-size:.8rem">Conditions générales</a>
         · <button class="lien" style="margin:0;font-size:.8rem;color:var(--gris)" onclick="quitterMouss()">⏻ Quitter</button></div>
     </div>`);
