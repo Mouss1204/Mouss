@@ -789,7 +789,7 @@ async function admProfil(id) {
     <div style="display:flex;gap:14px;align-items:center">
       ${typeof avatarHtml === 'function' ? avatarHtml(c.photo_url, c.nom, true) : ''}
       <div><h2 style="margin:0">${esc(c.nom || 'Sans nom')}</h2>
-        <p class="doux">${c.role === 'pro' ? 'Pro' : c.role === 'admin' ? 'Administrateur' : 'Cliente / client'} · ${c.actif ? '<span class="vert">actif</span>' : '<span class="rouge">désactivé</span>'}${suspendu ? ' · <span class="rouge">suspendu</span>' : ''}</p></div>
+        <p class="doux">${c.role === 'pro' ? 'Pro' : c.role === 'admin' ? 'Administrateur' : c.role === 'equipe' ? 'Équipe Mouss' : 'Cliente / client'} · ${c.actif ? '<span class="vert">actif</span>' : '<span class="rouge">désactivé</span>'}${suspendu ? ' · <span class="rouge">suspendu</span>' : ''}</p></div>
     </div>
     ${c.photo_attente ? `<div class="carte" style="border-left-color:var(--orange)"><p class="doux">⏳ Photo de profil en attente :</p>
       <img class="avatar" src="${esc(c.photo_attente)}" onclick="voirPhoto('${esc(c.photo_attente)}')">
@@ -1121,7 +1121,7 @@ function demarrerDirect() {
   const ecoute = (table, filtre) => {
     c = c.on('postgres_changes', filtre ? { event: '*', schema: 'public', table, filter: filtre } : { event: '*', schema: 'public', table }, rafraichirEcran);
   };
-  if (role === 'admin') { ecoute('reservations'); ecoute('galerie'); }
+  if (roleAdmin(role)) { ecoute('reservations'); ecoute('galerie'); }
   else {
     ecoute('reservations', (role === 'pro' ? 'pro_id=eq.' : 'client_id=eq.') + moi);
     if (role === 'pro') ecoute('portefeuilles', 'pro_id=eq.' + moi);
@@ -1921,7 +1921,7 @@ async function admHistorique(jours) {
     <div class="sous">Appareils</div>
     ${(data.appareils || []).map(x => `<div class="ligne"><span class="nom">${esc(nomsApp[x.appareil] || x.appareil)}</span><span style="flex:1;margin:0 10px">${barre(x.nb, maxApp)}</span><b>${x.nb}</b></div>`).join('') || '<p class="doux">—</p>'}
     <div class="sous">Dernières inscriptions (${(data.inscrits || []).length})</div>
-    ${(data.inscrits || []).map(p => `<div class="ligne" style="cursor:pointer" onclick="admProfil('${p.id}')"><span class="nom">${p.role === 'pro' ? '💈' : p.role === 'admin' ? '👑' : '👤'} ${esc(p.nom || 'Sans nom')}${p.ville ? ' · ' + esc(p.ville) : ''}<br><span class="fourchette">${p.role === 'pro' ? 'Pro' : p.role === 'admin' ? 'Admin' : 'Cliente'} · ${new Date(p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></span><span class="or">›</span></div>`).join('') || '<p class="doux">Aucune inscription sur la période.</p>'}
+    ${(data.inscrits || []).map(p => `<div class="ligne" style="cursor:pointer" onclick="admProfil('${p.id}')"><span class="nom">${p.role === 'pro' ? '💈' : p.role === 'admin' ? '👑' : p.role === 'equipe' ? '🛡' : '👤'} ${esc(p.nom || 'Sans nom')}${p.ville ? ' · ' + esc(p.ville) : ''}<br><span class="fourchette">${p.role === 'pro' ? 'Pro' : p.role === 'admin' ? 'Admin' : 'Cliente'} · ${new Date(p.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></span><span class="or">›</span></div>`).join('') || '<p class="doux">Aucune inscription sur la période.</p>'}
     <p class="fourchette" style="margin-top:16px">Visites : mesure anonyme (un numéro au hasard par appareil, sans nom ni adresse IP), effacée après 13 mois.</p>`);
 }
 (function () {
@@ -2390,7 +2390,7 @@ if (typeof ICONES_NOTIF !== 'undefined') ICONES_NOTIF.contact = '📩';
 if (typeof allerNotif === 'function') {
   const _allerNotifContact = allerNotif;
   allerNotif = function (n) {
-    if (n && n.type === 'contact') return etat.profil.role === 'admin' ? admContacts('nouveau') : contacterMouss();
+    if (n && n.type === 'contact') return roleAdmin(etat.profil.role) ? admContacts('nouveau') : contacterMouss();
     return _allerNotifContact(n);
   };
 }
@@ -2399,7 +2399,7 @@ if (typeof ecranProfil === 'function') {
   ecranProfil = async function () {
     const r = await _ecranProfilContact.apply(this, arguments);
     const v = $('vue');
-    if (v && !$('carteContact') && etat.profil && etat.profil.role !== 'admin') {
+    if (v && !$('carteContact') && etat.profil && !roleAdmin(etat.profil.role)) {
       const avant = $('carteQuitter') || null;
       const html = `<div class="carte choix" id="carteContact" style="margin-top:14px" onclick="contacterMouss()">
         <h3>📩 Contacter l'équipe Mouss</h3><p class="doux" style="font-size:.85rem">Une question, un souci, une idée : écris-nous, on te répond ici.</p></div>`;
@@ -2421,4 +2421,105 @@ if (typeof admTableau === 'function') {
     }
     return r;
   };
+}
+
+// ---------- ÉQUIPE MOUSS (employés de l'administrateur principal) ----------
+{
+  const _admTableauEquipe = admTableau;
+  admTableau = async function () {
+    const r = await _admTableauEquipe.apply(this, arguments);
+    const v = $('vue');
+    if (!v) return r;
+    if (estEquipe()) {
+      // Réservé à l'administrateur principal : journal, annonces, phase test, commissions, annulations
+      v.querySelectorAll('.carte').forEach(c => {
+        const clic = c.getAttribute('onclick') || '';
+        const titre = (c.querySelector('h3') || {}).textContent || '';
+        if (/admJournal|admAnnonce|admPhaseTest/.test(clic) || /Mes commissions/.test(titre)) c.remove();
+      });
+      v.querySelectorAll('button[onclick^="admAnnuler"]').forEach(b => { const br = b.previousElementSibling; if (br && br.tagName === 'BR') br.remove(); b.remove(); });
+      const h2 = v.querySelector('h2');
+      if (h2 && !$('bandeauEquipe')) h2.insertAdjacentHTML('afterend', '<p class="doux" id="bandeauEquipe" style="margin:-4px 0 12px">🛡 Espace équipe Mouss</p>');
+    } else if (etat.profil && etat.profil.role === 'admin' && !$('carteEquipeAdm')) {
+      const ancre = $('carteContactsAdm') || v.querySelector('.stats');
+      if (ancre) ancre.insertAdjacentHTML('afterend', `<div class="carte choix" id="carteEquipeAdm" onclick="admEquipe()" style="border-left-color:var(--or)">
+        <h3>👥 Équipe Mouss</h3><p class="doux">Tes employés : créer un compte, voir et retirer l'accès à l'espace équipe</p></div>`);
+    }
+    return r;
+  };
+}
+
+async function admEquipe() {
+  chargement();
+  const { data, error } = await db.rpc('admin_equipe_liste');
+  if (error) return erreurEcran(error);
+  const membres = data.membres || [], invit = data.invitations || [];
+  afficher(`
+    <h2>👥 Équipe Mouss</h2>
+    <p class="doux" style="margin-bottom:14px">Ton équipe voit le tableau, les comptes, les réservations, la modération, les vérifications, les fraudes, les porte-monnaies (sans pouvoir les modifier) et les messages « Contacter Mouss ». Les réglages, le catalogue, les commissions et l'argent restent à toi seul.</p>
+    <div class="carte">
+      <h3>Ajouter une personne</h3>
+      <label class="doux" for="eqNom">Prénom et nom</label>
+      <input id="eqNom" maxlength="80" autocomplete="off" placeholder="Ex. Sarah Diallo">
+      <label class="doux" for="eqEmail" style="margin-top:10px;display:block">Son adresse e-mail</label>
+      <input id="eqEmail" type="email" autocomplete="off" placeholder="prenom@exemple.fr">
+      <p class="doux" style="font-size:.8rem;margin-top:6px">Utilise une adresse qui n'a pas de compte pro. La personne reçoit un code par e-mail pour se connecter.</p>
+      <button class="btn" id="eqBtn" onclick="admAjouterEquipe()">Créer son compte équipe</button>
+      <p id="eqMsg" class="doux" style="margin-top:8px"></p>
+    </div>
+    <div class="jour">Membres (${membres.length})</div>
+    ${membres.length ? membres.map(m => `
+      <div class="carte">
+        <h3>🛡 ${esc(m.nom || 'Sans nom')}</h3>
+        <p class="doux">${esc(m.email || '')}${m.actif === false ? ' · <span class="rouge">désactivé</span>' : ''}</p>
+        <button class="lien" style="color:var(--rouge)" onclick="admRetirerEquipe('${m.id}', '${esc(m.nom || '').replace(/'/g, '&#39;')}')">Retirer de l'équipe</button>
+      </div>`).join('') : '<p class="doux">Personne dans l\'équipe pour le moment.</p>'}
+    ${invit.length ? `<div class="jour">En attente de première connexion</div>` + invit.map(i => `
+      <div class="carte">
+        <h3>${esc(i.nom)}</h3>
+        <p class="doux">${esc(i.email)} · invité le ${new Date(i.le).toLocaleDateString('fr-FR')}</p>
+        <button class="lien" onclick="admRenvoyerCodeEquipe('${esc(i.email)}', '${esc(i.nom).replace(/'/g, '&#39;')}')">📩 Renvoyer le code</button>
+        · <button class="lien" style="color:var(--rouge)" onclick="admAnnulerEquipe('${esc(i.email)}')">Annuler</button>
+      </div>`).join('') : ''}`);
+}
+
+async function admEnvoyerCodeEquipe(email, nom) {
+  return db.auth.signInWithOtp({ email, options: { shouldCreateUser: true, data: { nom, equipe: true, pays: 'FR', langue: 'fr' } } });
+}
+
+async function admAjouterEquipe() {
+  const nom = ($('eqNom').value || '').trim(), email = ($('eqEmail').value || '').trim().toLowerCase();
+  const msg = $('eqMsg'), btn = $('eqBtn');
+  if (nom.length < 2) { msg.textContent = 'Écris son prénom et son nom.'; return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Adresse e-mail invalide.'; return; }
+  btn.disabled = true; msg.textContent = 'Création…';
+  const { data, error } = await db.rpc('admin_inviter_equipe', { p_email: email, p_nom: nom });
+  if (error) { btn.disabled = false; msg.textContent = traduire(error); return; }
+  if (data === 'invite') {
+    const r = await admEnvoyerCodeEquipe(email, nom);
+    if (r.error) { btn.disabled = false; msg.textContent = 'Compte préparé, mais l\'e-mail n\'est pas parti : ' + traduire(r.error) + ' Réessaie avec « Renvoyer le code ».'; return; }
+    alert(`C'est fait ✓\n\n${nom} reçoit un e-mail avec un code.\nIl ou elle ouvre moussbeauty.fr → « Se connecter » → « 📩 Me connecter avec un code », puis tape ce code.\nSon espace équipe s'ouvre tout seul.`);
+  } else {
+    alert(`C'est fait ✓\n\n${nom} avait déjà un compte Mouss : il passe dans l'équipe. Il lui suffit de se déconnecter puis de se reconnecter.`);
+  }
+  admEquipe();
+}
+
+async function admRenvoyerCodeEquipe(email, nom) {
+  const r = await admEnvoyerCodeEquipe(email, nom);
+  alert(r.error ? traduire(r.error) : 'Code renvoyé à ' + email + ' ✓');
+}
+
+async function admRetirerEquipe(id, nom) {
+  if (!confirm(`Retirer ${nom || 'cette personne'} de l'équipe ?\n\nSon compte redevient un compte cliente normal : plus d'accès à l'espace équipe.`)) return;
+  const { error } = await db.rpc('admin_retirer_equipe', { p_user: id });
+  if (error) return alert(traduire(error));
+  admEquipe();
+}
+
+async function admAnnulerEquipe(email) {
+  if (!confirm('Annuler cette invitation ?')) return;
+  const { error } = await db.rpc('admin_annuler_invitation', { p_email: email });
+  if (error) return alert(traduire(error));
+  admEquipe();
 }
