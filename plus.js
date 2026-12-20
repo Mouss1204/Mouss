@@ -1588,7 +1588,7 @@ async function admPhaseTest() {
       <button class="btn" onclick="admEnregistrerPhaseTest()">Enregistrer</button>
       <div id="msgPt" class="msg"></div>
     </div>
-    <p class="fourchette">À la fin de la phase test, la commission normale (8 % ou selon les paliers) s'applique automatiquement aux nouveaux rendez-vous confirmés.</p>`);
+    <p class="fourchette">À la fin de la phase test, la commission normale (5 %, ou 0 % en Premium) s'applique automatiquement aux nouveaux rendez-vous confirmés.</p>`);
 }
 async function admEnregistrerPhaseTest() {
   const { error } = await db.rpc('admin_phase_test', { p_actif: $('ptActif').checked, p_fin: $('ptFin').value || null });
