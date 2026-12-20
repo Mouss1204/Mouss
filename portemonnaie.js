@@ -1,6 +1,6 @@
 // ===== MOUSS — Beauté du Monde : PORTE-MONNAIE ET FORMULES DES PROS =====
-// Essentiel : 0 €/mois, commission 8 % (jusqu'à 5 % avec beaucoup de clientes).
-// Premium : 19 €/mois + 3 %, en haut des résultats, badge, 20 photos, statistiques.
+// Essentiel : 0 €/mois, commission 5 % par rendez-vous accepté.
+// Premium : 9,99 €/mois, 0 % de commission, en haut des résultats, badge, 20 photos, statistiques.
 // La commission est prise dans le porte-monnaie quand le pro accepte un rendez-vous.
 
 const RECHARGE_MIN = 1; // en euros, converti dans la devise du pro
@@ -86,13 +86,13 @@ async function proPortefeuille() {
     <div class="jour">Ma formule</div>
     <div class="carte" style="${!p.premium ? 'border-left-color:var(--vert)' : 'opacity:.85'}">
       <div style="display:flex;justify-content:space-between;gap:10px"><h3>Essentiel</h3>${!p.premium ? '<span class="badge" style="border-color:var(--vert);color:var(--vert)">Ta formule</span>' : ''}</div>
-      <p class="doux">0 € par mois · commission de 8 % par rendez-vous accepté, qui baisse jusqu'à 5 % quand tu as beaucoup de clientes.</p>
+      <p class="doux">0 € par mois · commission de 5 % par rendez-vous accepté.</p>
       ${p.premium && p.ab && p.ab.renouveler ? `<button class="btn contour" onclick="proFormule('essentiel')">Revenir à Essentiel</button>` : ''}
       ${p.premium && p.ab && !p.ab.renouveler ? `<p class="doux" style="font-size:.8rem">Tu repasses en Essentiel le ${fin}.</p>` : ''}
     </div>
     <div class="carte" style="${p.premium ? 'border-left-color:var(--vert)' : ''}">
       <div style="display:flex;justify-content:space-between;gap:10px"><h3>✦ Premium</h3>${p.premium ? '<span class="badge" style="border-color:var(--vert);color:var(--vert)">Ta formule</span>' : ''}</div>
-      <p class="doux">${fmtPrix(prix)} par mois · commission de seulement 3 %.</p>
+      <p class="doux">${fmtPrix(prix)} par mois · 0 % de commission.</p>
       <ul class="doux" style="font-size:.85rem;margin:8px 0 0 18px;line-height:1.7">
         <li>En haut des résultats de recherche</li>
         <li>Badge « ✦ Premium » sur ta fiche</li>
